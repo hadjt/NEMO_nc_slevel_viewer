@@ -417,6 +417,18 @@ def nemo_slice_zlev(config = 'amm7',
 
 
 
+    Obs_track_ID_d = {}
+    if Obs_track_ID is None:
+        Obs_track_ID_d['do'] = False
+    else:
+        Obs_track_ID_d['do'] = True
+        Obs_track_ID_d['cnt'] = 0
+        Obs_track_ID_d['ii'] = 0
+
+
+        Obs_track_ID_d['ti'] = -1
+        Obs_track_ID_d['secdataset_proc']=secdataset_proc
+        Obs_track_ID_d['var']=var
 
 
     # create a dictionary with all the config info in it
@@ -434,7 +446,7 @@ def nemo_slice_zlev(config = 'amm7',
     
     #for tmp_datstr in Dataset_lst:
     #    th_d_ind = int(tmp_datstr[8:])
-    #    pdb.set_trace()
+    #pdb.set_trace()
     
     for cfi in configd.keys():
         if configd[cfi][-3:].upper() == 'LBC':
@@ -1002,7 +1014,7 @@ def nemo_slice_zlev(config = 'amm7',
             if Obs_show_with_diff_var is None:
                 Obs_Type_load_dict['show_with_diff_var'] = False
             else:
-            #    pdb.set_trace()
+            #pdb.set_trace()
                 Obs_Type_load_dict['show_with_diff_var'] = Obs_show_with_diff_var
 
 
@@ -2307,7 +2319,7 @@ def nemo_slice_zlev(config = 'amm7',
             #try:
             #    ti = np.array([np.abs(ss.total_seconds()) for ss in (time_datetime - tmp_current_time)]).argmin()
             #except:
-            #    pdb.set_trace()
+            #pdb.set_trace()
             #print(tmp_current_time,time_datetime[0],time_datetime[-1],ti)
             #print('\n\n\n\n\n')
             ntime = len(time_datetime)
@@ -2597,6 +2609,265 @@ def nemo_slice_zlev(config = 'amm7',
             if do_timer: timer_lst.append(('Slice data',datetime.now()))
             if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
             #pdb.set_trace()
+
+
+
+
+            #if Obs and reloading,  
+            if do_Obs:
+                if reload_Obs:
+
+                    #pdb.set_trace()
+                    obs_xlim = cur_xlim
+                    obs_ylim = cur_ylim
+                    if obs_xlim is None:
+                        obs_xlim = ax[0].get_xlim()
+                        if (obs_xlim == np.array([0,1])).all():
+                            obs_xlim = np.array([lon_d[1].min(),lon_d[1].max()])
+
+                    if obs_ylim is None:
+                        obs_ylim = ax[0].get_ylim()
+                        if (obs_ylim == np.array([0,1])).all():
+                            obs_ylim = np.array([lat_d[1].min(),lat_d[1].max()])
+
+
+                    Obs_dat_dict,Obs_var_lst_sub = Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,Obs_dict,
+                                                                  Obs_fname,Obs_JULD_datetime_dict,Obs_vis_d,Obs_varlst,
+                                                                  Obs_reloadmeth,Obs_Type_load_dict,
+                                                                  cur_xlim = obs_xlim, cur_ylim = obs_ylim)
+                    del(obs_xlim)
+                    del(obs_ylim)
+
+                    reload_Obs = False
+
+                    if do_memory & do_timer: timer_lst.append(('Reloaded Obs',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
+            
+            #if Obs_track_ID is not None:
+            if Obs_track_ID_d['do']:
+
+                '''
+                Obs_track_ID_d['ti'] = -1
+                Obs_track_ID_d['secdataset_proc']=secdataset_proc
+                Obs_track_ID_d['var']=var
+                '''
+                #if the time as changed, or dataset has changed, or var has changed
+                if (ti != Obs_track_ID_d['ti'])|(secdataset_proc!=Obs_track_ID_d['secdataset_proc'])|(var!=Obs_track_ID_d['var']):
+
+                    #set obs ind to 0
+                    Obs_track_ID_d['ii'] = 0
+
+                    #empty arrays for lon and lat etc
+                    Obs_track_ID_d['lon'] = []
+                    Obs_track_ID_d['lat'] = []
+                    Obs_track_ID_d['t'] = []
+                    Obs_track_ID_d['tss2020'] = []
+                    Obs_track_ID_d['tmp_Obs_track_ID'] = []
+                    Obs_track_ID_d['Obs_var_sub'] = []
+
+                    # for the current dataset, cycle through selected obs, obs set, and then number of obs instances
+                    for tmp_secdataset_proc in [secdataset_proc]:
+                        for tmp_Obs_track_ID in Obs_track_ID.split(','):
+                            for Obs_var_sub in Obs_var_lst_sub:
+                                # find obs that have ids that match the list of tracted obs
+                        
+                                tmp_stat_id_mat = np.array([ss.strip().upper() for ss in Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['STATION_IDENTIFIER']])
+                                tmp_Obs_track_ID_ind_lst = np.where(tmp_stat_id_mat == tmp_Obs_track_ID.upper())[0]
+                                for tmp_Obs_track_ID_ind in tmp_Obs_track_ID_ind_lst:
+                                    tmp_obs_lat = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LATITUDE'][tmp_Obs_track_ID_ind]
+                                    tmp_obs_lon = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LONGITUDE'][tmp_Obs_track_ID_ind]
+                                    tmp_obs_t = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['JULD_datetime'][tmp_Obs_track_ID_ind]
+                                    #pdb.set_trace()
+                                    tmp_obs_tss2020 = (tmp_obs_t-datetime(2020,1,1)).total_seconds()
+
+
+                                    Obs_track_ID_d['lon'].append(tmp_obs_lon)
+                                    Obs_track_ID_d['lat'].append(tmp_obs_lat)
+                                    Obs_track_ID_d['t'].append(tmp_obs_t)
+                                    Obs_track_ID_d['tss2020'].append(tmp_obs_tss2020)
+                                    Obs_track_ID_d['tmp_Obs_track_ID'].append(tmp_Obs_track_ID)
+                                    Obs_track_ID_d['Obs_var_sub'].append(Obs_var_sub)
+
+
+                                    Obs_track_ID_d['cnt']+=1
+
+                    #pdb.set_trace()
+
+
+                    Obs_track_ID_d['lon'] = np.array(Obs_track_ID_d['lon'])
+                    Obs_track_ID_d['lat'] = np.array(Obs_track_ID_d['lat'])
+                    Obs_track_ID_d['t'] = np.array(Obs_track_ID_d['t'])
+                    Obs_track_ID_d['tss2020'] = np.array(Obs_track_ID_d['tss2020'])
+                    Obs_track_ID_d['tmp_Obs_track_ID'] = np.array(Obs_track_ID_d['tmp_Obs_track_ID'])
+                    Obs_track_ID_d['Obs_var_sub'] = np.array(Obs_track_ID_d['Obs_var_sub'])
+
+                    Obs_track_ID_d['argsort'] = np.argsort(Obs_track_ID_d['tss2020'])
+
+                    Obs_track_ID_d['lon'] = np.array(Obs_track_ID_d['lon'])[Obs_track_ID_d['argsort']]
+                    Obs_track_ID_d['lat'] = np.array(Obs_track_ID_d['lat'])[Obs_track_ID_d['argsort']]
+                    Obs_track_ID_d['t'] = np.array(Obs_track_ID_d['t'])[Obs_track_ID_d['argsort']]
+                    Obs_track_ID_d['tss2020'] = np.array(Obs_track_ID_d['tss2020'])[Obs_track_ID_d['argsort']]
+                    Obs_track_ID_d['tmp_Obs_track_ID'] = np.array(Obs_track_ID_d['tmp_Obs_track_ID'])[Obs_track_ID_d['argsort']]
+                    Obs_track_ID_d['Obs_var_sub'] = np.array(Obs_track_ID_d['Obs_var_sub'])[Obs_track_ID_d['argsort']]
+                    
+
+            
+                tmp_obs_lon = Obs_track_ID_d['lon'][Obs_track_ID_d['ii']]
+                tmp_obs_lat = Obs_track_ID_d['lat'][Obs_track_ID_d['ii']]
+
+
+                (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
+                    obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
+                # select the observation with ginput
+                tmpobsloc = [(tmp_obs_lon,tmp_obs_lat)]
+                #pdb.set_trace()
+                # convert to the nearest model grid box
+                # if fig zorder = -5
+
+                obs_jj,obs_ii,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpobsloc[0][0],tmpobsloc[0][1])
+                
+                obs_ii = int(obs_ii)
+                obs_jj = int(obs_jj)
+                ii = int(obs_ii)
+                jj = int(obs_jj)
+                # and reload slices, and hovmuller/time series
+                reload_ew = True
+                reload_ns = True
+                reload_hov = True
+                reload_ts = True
+
+
+                sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
+                obs_ax = 0
+                # extract lat and lon,
+
+                obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
+                obs_lat = sel_ylocval # lat_d[1][obs_jj,obs_ii]
+
+                obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
+
+                '''
+
+                obs_jj_lst,obs_ii_lst,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpobsloc[0][0],tmpobsloc[0][1])
+                pdb.set_trace()
+                for obs_jj,obs_ii in zip(obs_jj_lst,obs_ii_lst):
+                    obs_ii = int(obs_ii)
+                    obs_jj = int(obs_jj)
+                    ii = int(obs_ii)
+                    jj = int(obs_jj)
+                    # and reload slices, and hovmuller/time series
+                    reload_ew = True
+                    reload_ns = True
+                    reload_hov = True
+                    reload_ts = True
+
+
+                    sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
+                    obs_ax = 0
+                    # extract lat and lon,
+
+                    obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
+                    obs_lat = sel_ylocval # lat_d[1][obs_jj,obs_ii]
+
+                    obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                # assuming only one obs id, not csv
+                # assuming the obs in the same location in all datasets
+                # assuming the obs only in one type of obs var sub
+                # assuming the obs is only onces in this day
+                for tmp_secdataset_proc in [secdataset_proc]:
+                    for tmp_Obs_track_ID in Obs_track_ID.split(','):
+                        for Obs_var_sub in Obs_var_lst_sub:
+                            tmp_stat_id_mat = np.array([ss.strip().upper() for ss in Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['STATION_IDENTIFIER']])
+                            tmp_Obs_track_ID_ind_lst = np.where(tmp_stat_id_mat == tmp_Obs_track_ID.upper())[0]
+                            for tmp_Obs_track_ID_ind in tmp_Obs_track_ID_ind_lst:
+                                tmp_obs_lat = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LATITUDE']
+                                tmp_obs_lon = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LONGITUDE']
+
+                                tmp_Obs_track_ID_cnt+=1
+
+
+                                (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
+                                    obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
+                                # select the observation with ginput
+                                tmpobsloc = [(tmp_obs_lon,tmp_obs_lat)]
+                                #pdb.set_trace()
+                                # convert to the nearest model grid box
+                                # if fig zorder = -5
+                                obs_jj_lst,obs_ii_lst,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpobsloc[0][0],tmpobsloc[0][1])
+                                
+                                for obs_jj,obs_ii in zip(obs_jj_lst,obs_ii_lst):
+                                    obs_ii = int(obs_ii)
+                                    obs_jj = int(obs_jj)
+                                    ii = int(obs_ii)
+                                    jj = int(obs_jj)
+                                    # and reload slices, and hovmuller/time series
+                                    reload_ew = True
+                                    reload_ns = True
+                                    reload_hov = True
+                                    reload_ts = True
+
+
+                                    sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
+                                    obs_ax = 0
+                                    # extract lat and lon,
+    
+                                    obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
+                                    obs_lat = sel_ylocval # lat_d[1][obs_jj,obs_ii]
+    
+                                    obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
+    
+                                    
+                                try:
+                                    if len(obs_ii)>1:
+                                        obs_ii = int(obs_ii[0])
+                                        obs_jj = int(obs_jj[0])
+                                    else:
+                                        obs_ii = int(obs_ii)
+                                        obs_jj = int(obs_jj)
+
+                                    ii = int(obs_ii)
+                                    jj = int(obs_jj)
+                                    # and reload slices, and hovmuller/time series
+                                    reload_ew = True
+                                    reload_ns = True
+                                    reload_hov = True
+                                    reload_ts = True
+                                except:
+                                    pdb.set_trace()
+                                
+                                sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
+                                obs_ax = 0
+                                # extract lat and lon,
+
+                                obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
+                                obs_lat = sel_ylocval # lat_d[1][obs_jj,obs_ii]
+
+                                obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
+
+                                #save_figure_funct(extra_lab = 'ObsTrID_%s_%i'%(tmp_Obs_track_ID.strip(),tmp_Obs_track_ID_cnt))
+
+                '''
+
+
+
+
+
+
+
+
             if reload_map:
 
                 map_dat_dict = None
@@ -2741,90 +3012,8 @@ def nemo_slice_zlev(config = 'amm7',
                 
                 if do_memory & do_timer: timer_lst.append(('Reloaded reload_pf_data_comb',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
 
-
-            #if Obs and reloading,  
-            if do_Obs:
-                if reload_Obs:
-
-                    #pdb.set_trace()
-                    obs_xlim = cur_xlim
-                    obs_ylim = cur_ylim
-                    if obs_xlim is None:
-                        obs_xlim = ax[0].get_xlim()
-                        if (obs_xlim == np.array([0,1])).all():
-                            obs_xlim = np.array([lon_d[1].min(),lon_d[1].max()])
-
-                    if obs_ylim is None:
-                        obs_ylim = ax[0].get_ylim()
-                        if (obs_ylim == np.array([0,1])).all():
-                            obs_ylim = np.array([lat_d[1].min(),lat_d[1].max()])
-
-
-                    Obs_dat_dict,Obs_var_lst_sub = Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,Obs_dict,
-                                                                  Obs_fname,Obs_JULD_datetime_dict,Obs_vis_d,Obs_varlst,
-                                                                  Obs_reloadmeth,Obs_Type_load_dict,
-                                                                  cur_xlim = obs_xlim, cur_ylim = obs_ylim)
-                    del(obs_xlim)
-                    del(obs_ylim)
-
-                    reload_Obs = False
-
-                    if do_memory & do_timer: timer_lst.append(('Reloaded Obs',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
-            
-            if Obs_track_ID is not None:
-
-                # assuming only one obs id, not csv
-                # assuming the obs in the same location in all datasets
-                # assuming the obs only in one type of obs var sub
-                # assuming the obs is only onces in this day
-                tmp_Obs_track_ID_cnt = 0
-                for tmp_secdataset_proc in [secdataset_proc]:
-                    for Obs_var_sub in Obs_var_lst_sub:
-                        tmp_Obs_track_ID_ind_lst = np.where(np.array([ss.strip().upper() for ss in Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['STATION_IDENTIFIER']]) == Obs_track_ID.upper())[0]
-                        for tmp_Obs_track_ID_ind in tmp_Obs_track_ID_ind_lst:
-                            tmp_obs_lat = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LATITUDE']
-                            tmp_obs_lon = Obs_dat_dict[tmp_secdataset_proc][Obs_var_sub]['LONGITUDE']
-
-                            tmp_Obs_track_ID_cnt+=1
-
-
-                            (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
-                                obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
-                            # select the observation with ginput
-                            tmpobsloc = [(tmp_obs_lon,tmp_obs_lat)]
-                            #pdb.set_trace()
-                            # convert to the nearest model grid box
-                            # if fig zorder = -5
-                            obs_jj,obs_ii,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpobsloc[0][0],tmpobsloc[0][1])
-                            obs_ii = int(obs_ii)
-                            obs_jj = int(obs_jj)
-                            sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
-                            obs_ax = 0
-                            # extract lat and lon,
-
-                            obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
-                            obs_lat = sel_ylocval # lat_d[1][obs_jj,obs_ii]
-
-                            if Obs_pair_loc:
-                                ii = obs_ii
-                                jj = obs_jj
-
-                                # and reload slices, and hovmuller/time series
-                                reload_ew = True
-                                reload_ns = True
-                                reload_hov = True
-                                reload_ts = True
-
-                            # set some tmp dictionaries
-                            #(obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
-                            #    obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst, Fill = False)
-
-                            #pdb.set_trace()
-                            obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
-
-                            #save_figure_funct(extra_lab = 'ObsTrID_%s_%i'%(Obs_track_ID.strip(),tmp_Obs_track_ID_cnt))
-
-            
+            ################################
+            ################################
             if verbose_debugging: print('Reloaded  ts data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now(),'; dt = %s'%(datetime.now()-prevtime))
             prevtime = datetime.now()
 
@@ -2899,7 +3088,7 @@ def nemo_slice_zlev(config = 'amm7',
                     
                 
                 if Sec_regrid_slice:
-                  #  pdb.set_trace()
+                  #pdb.set_trace()
                     ns_slice_dat = ns_slice_dict['Sec Grid'][secdataset_proc]['data']
                     ew_slice_dat = ew_slice_dict['Sec Grid'][secdataset_proc]['data']
                     ns_slice_x = ns_slice_dict['Sec Grid'][secdataset_proc]['x']
@@ -3341,7 +3530,7 @@ def nemo_slice_zlev(config = 'amm7',
                 #try:
                 #    pf_xlim = np.ma.array([np.ma.arra(pf_xvals).ravel().min(), np.ma.concatenate(pf_xvals).ravel().max()])
                 #except:
-                #    pdb.set_trace()
+                #pdb.set_trace()
                 if pf_xlim.mask.any():pf_xlim = np.ma.array([0,1])
 
                 #print('pf_xvals limits:',pf_xvals_min,pf_xvals_ptp,pf_xvals_max,pf_xlim)
@@ -4016,7 +4205,7 @@ def nemo_slice_zlev(config = 'amm7',
                         del(tmp_obs_llind_mat)
                         del(tmp_obs_llind_lst)
                         #except:
-                         #   pdb.set_trace()
+                         #pdb.set_trace()
                                 
                     
                     # plt selected obs marker
@@ -5043,7 +5232,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                             #except:
                             #    print('time-distance plot failed')
-                            #    pdb.set_trace()
+                            #pdb.set_trace()
                     
                         elif but_name == 'Xsect':
                             
@@ -5518,7 +5707,7 @@ def nemo_slice_zlev(config = 'amm7',
                                         for th_d_ind in range(1,nDataset+1): xsect_lon_pnt_mat_d[th_d_ind] = lon_d[th_d_ind][[xsect_jj_pnt_d[th_d_ind]],[xsect_ii_pnt_d[th_d_ind]]][0,:]
                                         for th_d_ind in range(1,nDataset+1): xsect_lat_pnt_mat_d[th_d_ind] = lat_d[th_d_ind][[xsect_jj_pnt_d[th_d_ind]],[xsect_ii_pnt_d[th_d_ind]]][0,:]
                                         #except:
-                                        #    pdb.set_trace()
+                                        #pdb.set_trace()
                                     """
                                     '''
                                     for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):plt.plot(xsect_lon_pnt_mat_d[th_d_ind],xsect_lat_pnt_mat_d[th_d_ind])                                
@@ -5658,7 +5847,7 @@ def nemo_slice_zlev(config = 'amm7',
                                         xsect_degdist_dict[tmp_datstr] = xsect_degdist_mat
 
                                     #except:
-                                    #    pdb.set_trace()
+                                    #pdb.set_trace()
                                 #pdb.set_trace()
 
                             xs1 = datetime.now()
@@ -6157,7 +6346,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 #except:
                                 #    print('TS Diag error')
-                                #    pdb.set_trace()
+                                #pdb.set_trace()
                         elif but_name == 'Clim: Zoom': 
                             if mouse_info['button'].name == 'MIDDLE':
                                 clim = None

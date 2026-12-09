@@ -332,7 +332,7 @@ def testing_rot_pole(nav_lon, nav_lat):
     plt.show()
 
 
-
+    print('testing_rot_pole Error: reached pdb set_trace for debugging')
     pdb.set_trace()
 
         
@@ -463,7 +463,6 @@ def set_perc_clim_pcolor_in_region(perc_in_min,perc_in_max, illtype = 'pcolor', 
                         tmp_data_in_screen = tmpdata_in_screen[tmpdata_in_screen.mask == False]
                         if len(tmp_data_in_screen) == 0: 
                             return
-                            pdb.set_trace()
                         perc_out = np.percentile(tmp_data_in_screen,perc_in_tuple)
                     else:
                         perc_out = np.percentile(tmpdata_in_screen,perc_in_tuple)
@@ -802,7 +801,6 @@ def interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False):
 
     return ind1, ind2, wgt1, wgt2, xind_mat,yind_mat, wgt_mask
 
-    pdb.set_trace()
 
 
 
@@ -905,7 +903,8 @@ def nearbed_index_func(tmp_var):
     #if ((nbind*1).sum(axis = 0).min() != 50) | ((nbind*1).sum(axis = 0).max() != 50) :
     #if ((nbind.astype('int')).sum(axis = 0).min() != (nz-1)) | ((nbind.astype('int')).sum(axis = 0).max() != (nz-1)) :
     if ((nbind).sum(axis = 0).min() != (nz-1)) | ((nbind).sum(axis = 0).max() != (nz-1)) :
-        print("ERROR, nbind has found more than one near bed boxes...")
+        print('nearbed_index_func Error')
+        print("nbind has found more than one near bed boxes...")
         pdb.set_trace()
 
 
@@ -938,6 +937,7 @@ def interp_UV_vel_to_Tgrid(tmp_DMU_in,tmp_DMV_in):
         tmp_DMU = tmp_DMU_in
         tmp_DMV = tmp_DMV_in
     else:
+        print('Error weighted_depth_mean_masked_var')
         print('Can only have 2 dimension')
         pdb.set_trace()
 
@@ -1150,6 +1150,7 @@ def mask_stats(data,mask,sparse=False):
 
         if sparse == False:
             if data[tmpind].mask.any():
+                print('mask_stats Error')
                 print("stop as mask-data disagreement")
                 pdb.set_trace()
         tmpdata = data[tmpind]
@@ -1569,7 +1570,7 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
         N2[no_rho_grad_ind.repeat(rho_4d.shape[1], axis = 1)[:,:,:,np.newaxis]] = np.ma.masked
     
     #if (Pync_Th<0).any():
-    #    pdb.set_trace()
+    #pdb.set_trace()
     #pdb.set_trace()
     return N2,Pync_Z,Pync_Th,N2_max,N2_maxZ
           
@@ -1715,10 +1716,12 @@ def  LBC_regrid_ind_update_one_dataset(do_LBC_d,LBC_coord_d,thd,Dataset_lst,tmp_
                         tmp_LBC_data_out = np.ma.zeros(grid_dict[tmp_datstr]['gdept'].shape[1:])*np.ma.masked  
                     tmp_LBC_data_out[tmpLBCnbj,tmpLBCnbi] = tmp_LBC_data_in
                 else:
+                    print('Unknown LBC type:', LBC_type, "LBC_type not in ['T','U','V','T_bt','U_bt','V_bt']")
                     pdb.set_trace()
                 tmp_data_inst = tmp_LBC_data_out.copy()
                 del(tmp_LBC_data_out)
         except:
+            print('LBC_regrid_ind_update_one_dataset: Error processing LBC for dataset:', tmp_datstr)
             pdb.set_trace()
 
     return tmp_data_inst
@@ -2301,10 +2304,12 @@ def reload_data_instances_time(var,thd,ldi,ti,current_time_datetime_since_1970,t
                 if ngrid_with_var == 1:
                     tmp_cur_var_grid = update_cur_var_grid(var,tmp_datstr,ldi, var_grid[tmp_datstr], xarr_dict )
                     if len(tmp_cur_var_grid)!=1:
+                        print(' Error: reload_data_instances_time tmp_cur_var_grid length is not 1')
                         pdb.set_trace()
                     else:
                         tmp_cur_var_grid = tmp_cur_var_grid[0]
                     if var not in xarr_dict[tmp_datstr][tmp_cur_var_grid][ldi].variables.keys():
+                        print(' Error: reload_data_instances_time var not in ', xarr_dict[tmp_datstr][tmp_cur_var_grid][ldi].variables.keys())
                         pdb.set_trace()
 
                     #pdb.set_trace()
@@ -2342,7 +2347,7 @@ def reload_data_instances_time(var,thd,ldi,ti,current_time_datetime_since_1970,t
                     for tmp_cur_var_grid in grid_with_var:
                     #tmp_cur_var_grid = update_cur_var_grid(var,tmp_datstr,ldi, var_grid[tmp_datstr], xarr_dict )
                     #if var not in xarr_dict[tmp_datstr][tmp_cur_var_grid][ldi].variables.keys():
-                    #    pdb.set_trace()
+                    #pdb.set_trace()
 
                         if var_dim[var] == 3:
                             tmp_data_inst_gr = np.ma.masked_invalid(xarr_dict[tmp_datstr][tmp_cur_var_grid][ldi].variables[var][curr_ti,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']].load())
@@ -3189,7 +3194,7 @@ def reload_time_dist_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,t
 
                                 #if timdist_dat[xy][tmp_datstr].mask.all():
                                 #    print('Time-dist: ',xy,' is all masked')
-                                #    pdb.set_trace()
+                                #pdb.set_trace()
                                     #pdb.set_trace()
                                 '''
                                 LBC_dist_mat = np.sqrt((tmpLBCnbj - tmpjj) **2  + (tmpLBCnbi - tmpii)**2)
@@ -3287,7 +3292,7 @@ def reload_time_dist_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,t
                     #timdist_dat[xy]['Sec Grid'][tmp_datstr]['data'] = timdist_dat[xy][tmp_datstr].copy()
                 #else:
                 #    print('I think we can now natively show timdist_time from other configs')
-                #    pdb.set_trace()
+                #pdb.set_trace()
 
                 #pdb.set_trace()
 
@@ -3383,6 +3388,7 @@ def reload_time_dist_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,t
                             try:
                                 tmp_ts_dat_dict_out = np.ma.array([tmp_timdist_dat[:,zm_i,i_i] for i_i,zm_i in enumerate( timdist_zi)]).T
                             except:
+                                print('Error: reload_ts_data_comb_time failed for z_slice with z_slice, zz=',zz)
                                 pdb.set_trace()
 
                         elif z_meth == 'z_index':
@@ -3630,6 +3636,7 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                     if var.upper() =='N2'.upper():hov_dat[tmp_datstr]=tmpN2[:,:,0,0].T
 
             except:
+                print('Error in reload_hov_data_comb_time for dataset:')
                 pdb.set_trace()
 
 
@@ -3714,6 +3721,7 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
 
                             else:
                                 # if point in more than one grid, stop
+                                print('Error in reload_hov_data_comb_time, more than one grid')
                                 print(ii,cur_var_grid)
                                 pdb.set_trace()
 
@@ -3755,6 +3763,7 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                     #use orig_ii,orig_jj, as gdepth not on LBC grid
                     hov_dat['Sec Grid'][tmp_datstr]['y'] = grid_dict[tmp_datstr]['gdept'][:,orig_jj,orig_ii].copy()# [:,thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx'],thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy']][ii,jj].copy()
                 except:
+                    print('Error in reload_hov_data_comb_time')
                     print('get gdepth exception')
                     pdb.set_trace()
                 #hov_dat[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][cur_var_grid][ldi].variables[var][:,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,:,jj,ii].load()).T
@@ -3781,7 +3790,7 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                             hov_dat['Sec Grid'][tmp_datstr]['data'][tmp_mask[0]] = np.ma.masked
                         
                 except:
-                    print('hov_time masked exception')
+                    print('Error reload_hov_data_comb_time - hov_time masked exception')
                     pdb.set_trace()
 
 
@@ -3857,7 +3866,7 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                 #hov_dat['Sec Grid'][tmp_datstr]['data'] = hov_dat[tmp_datstr].copy()
             #else:
             #    print('I think we can now natively show hov_time from other configs')
-            #    pdb.set_trace()
+            #pdb.set_trace()
     else: # var not in  var_mat or deriv_var
 
         for tmp_datstr in Dataset_lst: 
@@ -3888,11 +3897,11 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
     # check that the size of dataset1 matchs the time data
     if var_dim[var] == 4: # if Hov_dat is 2d
         if hov_dat['Dataset 1'].shape[1] != hov_dat['x'].size:
-            print("hov_dat['Dataset 1'] is 2d, and doesn't match hov_dat['x'].size",hov_dat['Dataset 1'].shape,hov_dat['x'].size )
+            print("Error in reload_hov_data_comb_time: hov_dat['Dataset 1'] is 2d, and doesn't match hov_dat['x'].size",hov_dat['Dataset 1'].shape,hov_dat['x'].size )
             pdb.set_trace()
     else: # if Hov_dat is 1d
         if hov_dat['Dataset 1'].size != hov_dat['x'].size:
-            print("hov_dat['Dataset 1'] is 1d, and doesn't match hov_dat['x'].size",hov_dat['Dataset 1'].shape,hov_dat['x'].size )
+            print("Error in reload_hov_data_comb_time: hov_dat['Dataset 1'] is 1d, and doesn't match hov_dat['x'].size",hov_dat['Dataset 1'].shape,hov_dat['x'].size )
             pdb.set_trace()
 
 
@@ -3908,12 +3917,12 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
 
         if var_dim[var] == 4: # if Hov_dat is 2d
             if hov_dat['Sec Grid'][tmp_datstr]['data'].shape[1] != hov_dat['Sec Grid'][tmp_datstr]['x'].size:
-                print("hov_dat['Sec Grid'][tmp_datstr]['data'] is 2d, and doesn't match hov_dat['Sec Grid'][tmp_datstr]['x']",tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['data'].shape,hov_dat['Sec Grid'][tmp_datstr]['x'].size )
+                print("Error in reload_hov_data_comb_time: hov_dat['Sec Grid'][tmp_datstr]['data'] is 2d, and doesn't match hov_dat['Sec Grid'][tmp_datstr]['x']",tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['data'].shape,hov_dat['Sec Grid'][tmp_datstr]['x'].size )
                 for tmp_datstr in Dataset_lst:tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['x'].shape, hov_dat['Sec Grid'][tmp_datstr]['data'].shape
                 pdb.set_trace()
         else: # if Hov_dat is 1d
             if hov_dat['Sec Grid'][tmp_datstr]['data'].size != hov_dat['Sec Grid'][tmp_datstr]['x'].size:
-                print("hov_dat['Sec Grid'][tmp_datstr]['data'] is 1d, and doesn't match hov_dat['Sec Grid'][tmp_datstr]['x']",tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['data'].shape,hov_dat['Sec Grid'][tmp_datstr]['x'].size )
+                print("Error in reload_hov_data_comb_time: hov_dat['Sec Grid'][tmp_datstr]['data'] is 1d, and doesn't match hov_dat['Sec Grid'][tmp_datstr]['x']",tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['data'].shape,hov_dat['Sec Grid'][tmp_datstr]['x'].size )
                 for tmp_datstr in Dataset_lst:tmp_datstr,hov_dat['Sec Grid'][tmp_datstr]['x'].shape, hov_dat['Sec Grid'][tmp_datstr]['data'].shape
                 pdb.set_trace()
     
@@ -4010,15 +4019,16 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                         else:
                             tmpdat_tint[curr_tind] = np.ma.masked_invalid(np.interp(hov_dat['y'], hov_dat['Sec Grid'][tmp_datstr]['y'], tmpdat[curr_ti].filled(np.nan)))
             #else:
-            #    pdb.set_trace()
-            except: 
+            #pdb.set_trace()
+            except:
+                print('Error in reload_hov_data_comb_time') 
                 pdb.set_trace()
         hov_dat[tmp_datstr] = tmpdat_tint
 
     
     for tmp_datstr in Dataset_lst[1:]:
         if hov_dat[tmp_datstr].size != hov_dat['Dataset 1'].size:
-            print('hov_dat[' + tmp_datstr +'] size should match hov_dat[''Dataset 1'']')
+            print('Error in reload_hov_data_comb_time: hov_dat[' + tmp_datstr +'] size should match hov_dat[''Dataset 1'']')
             pdb.set_trace()
 
 
@@ -4382,11 +4392,12 @@ def reload_ts_data_comb_time(var,var_dim,var_grid,ii_in,jj_in,iijj_ind,ldi,hov_d
     #print('ts_dat_2d',var,ts_dat_2d)
 
     if ts_dat_2d:
+        print('Error in reload_ts_data_comb_time: ts_dat_dict is 2d')
         pdb.set_trace()
     # check that the size of dataset1 matchs the time data
     if ts_dat_2d: # if ts_dat_dict is 2d
         if ts_dat_dict['Dataset 1'].shape[1] != ts_dat_dict['x'].size:
-            print("ts_dat_dict['Dataset 1'] is 2d, and doesn't match ts_dat_dict['x'].size",ts_dat_dict['Dataset 1'].shape,ts_dat_dict['x'].size )
+            print("Error in reload_ts_data_comb_time: ts_dat_dict['Dataset 1'] is 2d, and doesn't match ts_dat_dict['x'].size",ts_dat_dict['Dataset 1'].shape,ts_dat_dict['x'].size )
             pdb.set_trace()
     else: # if ts_dat_dict is 1d
         if ts_dat_dict['Dataset 1'].size != ts_dat_dict['x'].size:
@@ -4756,7 +4767,6 @@ def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
     #     or if its the same before '_' (i.e. amm7 and amm7_LBC), don't regrid
 
     #
-    # if configd[th_d_ind] == 'GULF18': pdb.set_trace()
     if (configd[th_d_ind].upper() == configd[1].upper())|(configd[th_d_ind].split('_')[0].upper() == configd[1].split('_')[0].upper())|((configd[th_d_ind].split('_')[0].upper() in ['AMM15','CO9P2','C09P2']) & (configd[1].split('_')[0].upper() in ['AMM15','CO9P2','C09P2'])):
         #print('dont regrid',configd[th_d_ind],configd[1])
 
@@ -4772,8 +4782,7 @@ def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
         if regrid_meth == 1:
             # Nearest Neighbour Interpolation   ~0.01 sec
             #dat_out = dat_in[NWS_amm_nn_jj_ind_final,NWS_amm_nn_ii_ind_final]
-            #pdb.set_trace()
-            #if NWS_amm_wgt_out.mask.sum(axis = 0).any(): pdb.set_trace()
+            
             dat_out = dat_in[NWS_amm_nn_jj_ind_out,NWS_amm_nn_ii_ind_out]
             dat_out.mask = dat_out.mask|NWS_amm_wgt_out.mask.sum(axis =0)
 
@@ -4787,7 +4796,7 @@ def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
             
 
         else:
-            print('config and configd_in must be AMM15 and AMM7')
+            print('Error in regrid_2nd: config and configd_in must be AMM15 and AMM7')
             pdb.set_trace()
     
     #if verbose_debugging:  print ('Regrid timer for method #%i: '%regrid_meth, datetime.now() - start_regrid_timer)
@@ -5311,6 +5320,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                             elif ldilab  == '132':
                                 WW3_ldi0, WW3_ldi1 = 147,171
                             else:
+                                print('Error in connect_to_files_with_xarray: unexpected ldilab value for WW3 grid', ldilab)
                                 pdb.set_trace()
                                 WW3_ldi0, WW3_ldi1 = 1,25
 
@@ -5521,7 +5531,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                 if len(xarr_rename_dict)>0:
                     xarr_dict[tmp_datstr][tmpgrid][-1] = xarr_dict[tmp_datstr][tmpgrid][-1].rename(xarr_rename_dict)
                     if len(xarr_dict[tmp_datstr][tmpgrid]) > 1:
-                        print('Check coded for muliple lead times, and renamed variables.')
+                        print('Error in connect_to_files_with_xarray: Check coded for muliple lead times, and renamed variables.')
                         pdb.set_trace()
                 #pdb.set_trace()
 
@@ -5562,7 +5572,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
 
                 
             #if th_d_ind == 2:
-            #    pdb.set_trace()
+            #pdb.set_trace()
                 #tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim = ('x_grid_T', 'y_grid_T', '', 'time_counter')
                 #tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim = ('x', 'y', '', 'time_counter')
             tmp_var_names = load_nc_var_name_list(xarr_dict[tmp_datstr][tmpgrid][0], tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim, tide_harm_d = tide_harm_d)# find the variable names in the nc file # var_4d_mat, var_3d_mat, var_d[1]['T'], nvar4d, nvar3d, nvar, var_dim = 
@@ -5571,7 +5581,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
             if force_dim_d is not None:
                 if tmp_var_names[2].size == 0:
                     original_dims = load_nc_dims(xarr_dict[tmp_datstr][tmpgrid][0]) #  find the names of the x, y, z and t dimensions.
-            
+                    print('Error in connect_to_files_with_xarray')
                     print('The dimensions have been forced for this dataset and grid with --forced_dim, '
                     'and no variables have been found. ',
                     'Perhaps check that you want to be forcing the dims for this dataset?')
@@ -5596,7 +5606,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
 
             #if len(tmp_var_names[2]) == 0:
             #    print("len(var_d[%i]['%s']) == 0"%(th_d_ind,tmpgrid))
-            #    pdb.set_trace()
+            #pdb.set_trace()
             #pdb.set_trace()
 
             if tmpgrid == 'WW3':
@@ -5661,6 +5671,7 @@ def remove_extra_end_file_dict(fname_dict):
 
         #if nfliles_per_grid_mat.ptp()>0:
         if np.ptp(nfliles_per_grid_mat)>0:
+            print('Error in remove_extra_end_file_dict')
             print('\n\nDiffering number of files between dataset, for grid %s.\nRemoving extra end files.\n\nPress c to continue'%tmpgrid)
             pdb.set_trace()
             first_nfiles = nfliles_per_grid_mat.min()
@@ -5867,7 +5878,7 @@ def create_ncvar_lon_lat_time_dict(ncvar_d,gr_1st = None,check_var_name_present 
 
             
             #if nav_lon_varname not in ncvar_d['Dataset 1']['T']:
-            #    pdb.set_trace()
+            #pdb.set_trace()
 
             #nav_lon_varname_dict[tmp_datstr][tmpgrid] = nav_lon_varname
             #nav_lat_varname_dict[tmp_datstr][tmpgrid] = nav_lat_varname
@@ -6177,7 +6188,7 @@ def resample_xarray(xarr_dict,resample_freq,time_varname_dict):
                     #pdb.set_trace()
                     xarr_dict[tmp_datstr][tmpgrid][xarlii] = xarr_dict[tmp_datstr][tmpgrid][xarlii].resample(time = resample_freq).mean()
                 else:
-                    print('Resample only coded for time_counter and time, needs to be generalised.  Your time var is %s'%time_varname)
+                    print('resample_xarray Error: Resample only coded for time_counter and time, needs to be generalised.  Your time var is %s'%time_varname)
                     pdb.set_trace()
 
 
@@ -6224,7 +6235,7 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
         nctime = xarr_dict_in[0].variables[time_varname]
     except:
 
-
+        print('extract_time_from_xarr Error: Failed to extract time variable:', time_varname)
         pdb.set_trace()
 
 
@@ -6303,6 +6314,7 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
 
     use_time_units_for_origin = False
     if ('time_origin' not in nctime.attrs.keys()):
+        print('Error in extract_time_from_xarr')
         pdb.set_trace()
         if ('units' in nctime.attrs.keys()):
             use_time_units_for_origin = True
@@ -6364,6 +6376,7 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
     else:
         if use_time_units_for_origin:
             nc_units = nctime.attrs['units']
+            print('Error in extract_time_from_xarr')
             pdb.set_trace()
             #nc_time_origin = 
         else:
@@ -6462,6 +6475,7 @@ def profile_line(xlim,ylim,nint = 2000,ni = 375,plotting = False):
                 ij_out.append(pij-ni)
                 #dirn.append(0)# East
             else:
+                print('Error in profile_line')
                 print('should never stop here')
                 pdb.set_trace()
         # if the dij is vertical or horizontal (or diagonal if added the point)
@@ -6664,6 +6678,7 @@ def pop_up_opt_window(opt_but_names,opt_but_sw = None):
         if len(tmpobsbutloc)!=1:
             #print('tmpobsbutloc len != 1',tmpobsbutloc )
             continue
+            print('Error pop_up_info_window')
             pdb.set_trace()
         else:
             if len(tmpobsbutloc[0])!=2:
@@ -6995,6 +7010,7 @@ def calc_ens_stat_3d(ns_slice_dat, ew_slice_dat,hov_dat,ns_slice_dict,ew_slice_d
         ens_ew_slice_dat = (np.ma.array([ew_slice_dict[tmpdatstr] for tmpdatstr in Dataset_lst ]).mask==False).sum(axis = 0)
         ens_hov_dat = (np.ma.array([hov_dat_dict[tmpdatstr] for tmpdatstr in Dataset_lst ]).mask==False).sum(axis = 0)
     else:
+        print('Error in calc_ens_stat_3d:', Ens_stat)
         pdb.set_trace()
 
 
@@ -7007,7 +7023,7 @@ def calc_ens_stat_3d(ns_slice_dat, ew_slice_dat,hov_dat,ns_slice_dict,ew_slice_d
     return  ens_ns_slice_dat, ens_ew_slice_dat,ens_hov_dat, ens_ts_dat
 
 #def calc_ens_stat_2d_temp(ns_slice_dict,ew_slice_dict,hov_dat_dict,ts_dat_dict, Ens_stat,Dataset_lst):
-#    pdb.set_trace()
+#pdb.set_trace()
 
 def calc_ens_stat_2d(ns_slice_dict,ew_slice_dict,ts_dat_dict, Ens_stat,Dataset_lst):
 
@@ -7495,7 +7511,7 @@ def ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,lo
 
 
         except:
-            print("need to handle unmasked xypos_dict[tmp_datstr]['XPOS']")
+            print("Error in ind_from_lon_lat: need to handle unmasked xypos_dict[tmp_datstr]['XPOS']")
             pdb.set_trace()
 
         sel_valid_out = xy_in_xypos_arr & xy_xypos_arr_unmasked
@@ -7597,10 +7613,10 @@ def ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,lo
                 #if np.isclose(xy_wgt_0 + xy_wgt_1 + xy_wgt_2 + xy_wgt_3, 1) == False:
             if np.isclose(xy_wgt_0 + xy_wgt_1 + xy_wgt_2 + xy_wgt_3, 1).all() == False:
             
-                print('XYPOS Weigthing not adding to 1', (xy_wgt_0 + xy_wgt_1 + xy_wgt_2 + xy_wgt_3))
+                print('ind_from_lon_lat Error: XYPOS Weigthing not adding to 1', (xy_wgt_0 + xy_wgt_1 + xy_wgt_2 + xy_wgt_3))
                 pdb.set_trace()
             #except:
-            #    pdb.set_trace()
+            #pdb.set_trace()
 
             # (BL lon*BL wgt) + (BR lon*BR wgt) + (TL lon*TL wgt) + (TR lon*TR wgt)
             if XYPOS_ind_extended_NN:
@@ -7628,7 +7644,7 @@ def ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,lo
             if verbose: print(sel_ii_out,sel_jj_out)
 
         else:
-            print('meth not recogised:', meth)
+            print('ind_from_lon_lat Error: meth not recogised:', meth)
             pdb.set_trace()
         #JT sel_ii_out-=thd[th_d_ind]['cutx0']
         #JT sel_jj_out-=thd[th_d_ind]['cuty0']
@@ -7674,7 +7690,7 @@ def ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,lo
             #pdb.set_trace()
 
     if np.ma.is_masked((sel_jj_out*sel_ii_out).any()):
-        print('XYPOS indices are masked')
+        print('ind_from_lon_lat Error: XYPOS indices are masked')
         pdb.set_trace()
 
     return sel_jj_out,sel_ii_out,sel_valid_out
@@ -8256,6 +8272,7 @@ def process_argparse_fname_dict(args,gr_1st):
             #pdb.set_trace()
 
             if len(fname_dict[tmp_datstr][tmp_grid]) == 0: 
+                print('Error: process_argparse_fname_dict')
                 print('\n\nNo Files for %s %s = %s\n\n'%(tmp_datstr,tmp_grid,tmp_files))
                 pdb.set_trace()
         if len(fname_dict.keys()) > 1:load_second_files = True
@@ -8632,6 +8649,7 @@ def process_argparse_define_time(args, dataset_lst, fname_dict):
                     define_time_dict[tmp_datstr][tmpgrid] = (datetime.strptime(tmpfdimlst[2],'%Y%m%d%H%M%S'),float(tmpfdimlst[3]))
             except:
                 print('\n\n')
+                print('Error: process_argparse_define_time')
                 print('Argument error: --define_time given as %s, so not implemented'%tmpfdimlst)
                 print('must be of the format:')
                 print('    --define_time 20220101T000000 to apply to all datasets and grid or')
@@ -8714,6 +8732,7 @@ def process_argparse_Obs_type_hide(args,argparse_bool_dict):
             if Obs_Type_var not in Obs_Type_load_lst:
                 
                 print('\n\n')
+                print('Error: process_argparse_Obs_type_hide')
                 print('Argument error: --Obs_type_hide entry %s is not in'%Obs_Type_var)
                 print(Obs_Type_load_lst)
                 print('must be in the form of --Obs_type_hide S_argo S_ships S_gliders S_other, instead give as:')
@@ -8765,7 +8784,8 @@ def Obs_set_empty_dict(Obs_fname):
                             JULD_REFERENCE_fmt = '%Y%m%d%H%M%S'
                         tmpObs_JULD_REFERENCE = datetime.strptime(JULD_REFERENCE_str,JULD_REFERENCE_fmt)
                 except:
-                    print('problem with Obs_set_empty_dict, reading JULD_REFERENCE')
+                    print('Error in Obs_set_empty_dict')
+                    print('Obs_set_empty_dict Error: problem with reading JULD_REFERENCE')
                     print('JULD_REFERENCE_fmt',JULD_REFERENCE_fmt)
                     print("str(chartostring(rootgrp_obs.variables['JULD_REFERENCE'][:]))",str(chartostring(rootgrp_obs.variables['JULD_REFERENCE'][:])))
                     pdb.set_trace()
@@ -8949,6 +8969,7 @@ def Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,
     try:
         Obs_var_lst_sub = [ob_var for ob_var in Obs_var_lst_sub if Obs_vis_d['visible'][ob_var]]
     except:
+        print('Error obs_reload_obs: in filtering Obs_var_lst_sub based on visibility')
         pdb.set_trace()
 
 
@@ -8998,6 +9019,7 @@ def Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,
                     try:
                         Obs_dict[tmp_datstr][ob_var]['Obs'][ob_ti] = {}
                     except:
+                        print('Error obs_reload_obs: failed to set Obs_dict for current ob_ti')
                         pdb.set_trace()
 
 
@@ -9311,6 +9333,7 @@ def load_ops_prof_TS(OPSfname, TS_str_in,stat_type_lst = None,stat_type_lst_exc 
         TnotS = False
         #pdb.set_trace()
     else:
+        print('load_obs_prof_TS Error:')
         print('TS_str_in must be T or S, not ',TS_str_in)
         pdb.set_trace()
 
@@ -9607,7 +9630,7 @@ def load_ops_prof_TS(OPSfname, TS_str_in,stat_type_lst = None,stat_type_lst_exc 
             print('comb_ind_T.shape:', comb_ind_T.shape)
             print('comb_ind_S.shape:', comb_ind_S.shape)
     except:
-        print('load_ops_prof_TS failed in excl_qc check')
+        print('load_ops_prof_TS Error: failed in excl_qc check')
         pdb.set_trace()
     #pdb.set_trace()
         
@@ -9692,6 +9715,7 @@ def load_ops_prof_TS(OPSfname, TS_str_in,stat_type_lst = None,stat_type_lst_exc 
             for ss in ops_output_ind_3d_S_mat: ops_output_dict[ss] = np.ma.masked_equal(rootgrp.variables[ss],-99999,)[comb_ind_S.any(axis = 1)]
             for ss in ops_output_ind_2d_S_mat: ops_output_dict[ss] = np.ma.masked_equal(rootgrp.variables[ss],-99999,)[comb_ind_S.any(axis = 1)]
     except:
+        print('load_ops_prof_TS Error: failed in ops_output_dict population')
         pdb.set_trace()
     #'pdb.set_trace()
     # need to mask['POTM_IOBSI', 'POTM_IOBSJ','PSAL_IOBSI', 'PSAL_IOBSJ']
@@ -9890,7 +9914,7 @@ def obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_d
             #try:
             obs_dist_sel_cf_mat = np.ma.array([tmpobs_dist_sel[ob_var][tmp_datstr] for ob_var in Obs_var_lst_sub])
             #except:
-            #    pdb.set_trace()
+            #pdb.set_trace()
         '''
         '''
         obs_dist_sel_cf_lst = []
