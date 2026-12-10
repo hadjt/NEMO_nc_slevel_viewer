@@ -377,6 +377,29 @@ def _open_ww3_mfdataset(file_names, lead_time_label=None):
     )
 
 
+def _parse_increment_dates(xarr_data, expected_count):
+    """Parse per-file scalar YYYYMMDD time values, if all are valid."""
+    if 'time' not in xarr_data.variables:
+        return None
+
+    time_values = np.asarray(xarr_data['time'].to_numpy()).reshape(-1)
+    if time_values.size != expected_count:
+        return None
+
+    dates = []
+    for value in time_values:
+        try:
+            numeric_value = float(value)
+            integer_value = int(numeric_value)
+            if numeric_value != integer_value:
+                return None
+            dates.append(datetime.strptime(str(integer_value), '%Y%m%d'))
+        except (OverflowError, TypeError, ValueError):
+            return None
+
+    return np.array(dates)
+
+
 def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, ld_lab_mat,ld_nctvar,
         force_dim_d = None,
         xarr_rename_master_dict=None,
@@ -615,36 +638,60 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                 ######################################################################
                 ######################################################################
                 
-                tmp_xarr_data = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid],combine='nested', concat_dim='t', parallel = True)
-                curr_define_time_dict = None
-                if define_time_dict is not None:
-                    curr_define_time_dict = define_time_dict.get('Dataset 1', {}).get(gr_1st)
-                (
-                    tmp_T_time_datetime,
-                    tmp_T_time_datetime_since_1970,
-                    ntime,
-                    ti,
-                    nctime_calendar_type,
-                ) = extract_time_from_xarr(
-                    [tmp_xarr_data],
-                    fname_dict['Dataset 1'][gr_1st][0],
-                    'time_counter',
-                    'time_counter',
-                    None,
-                    '%Y%m%d',
-                    1,
-                    False,
-                    curr_define_time_dict=curr_define_time_dict,
+                tmp_xarr_data = xarray.open_mfdataset(
+                    fname_dict[tmp_datstr][tmpgrid],
+                    combine='nested',
+                    concat_dim='t',
+                    parallel=True,
+                    data_vars='all',
                 )
-                if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
-                    inc_T_time_datetime = tmp_T_time_datetime
-                    inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
+                inc_T_time_datetime = _parse_increment_dates(
+                    tmp_xarr_data,
+                    len(fname_dict[tmp_datstr][tmpgrid]),
+                )
+                if inc_T_time_datetime is None:
+                    curr_define_time_dict = None
+                    if define_time_dict is not None:
+                        curr_define_time_dict = define_time_dict.get(
+                            'Dataset 1', {}
+                        ).get(gr_1st)
+                    (
+                        tmp_T_time_datetime,
+                        tmp_T_time_datetime_since_1970,
+                        ntime,
+                        ti,
+                        nctime_calendar_type,
+                    ) = extract_time_from_xarr(
+                        [tmp_xarr_data],
+                        fname_dict['Dataset 1'][gr_1st][0],
+                        'time_counter',
+                        'time_counter',
+                        None,
+                        '%Y%m%d',
+                        1,
+                        False,
+                        curr_define_time_dict=curr_define_time_dict,
+                    )
+                    if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
+                        inc_T_time_datetime = tmp_T_time_datetime
+                        inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
+                    else:
+                        inc_T_time_datetime = [
+                            tmp_T_time_datetime[0] + timedelta(days=i_i)
+                            for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))
+                        ]
+                        inc_T_time_datetime_since_1970 = [
+                            tmp_T_time_datetime_since_1970[0] + i_i * 86400
+                            for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))
+                        ]
                 else:
-                    inc_T_time_datetime = [tmp_T_time_datetime[0] + timedelta(days = i_i) for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                    tmp_T_time_datetime_since_1970 = [tmp_T_time_datetime_since_1970[0] + i_i*86400 for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
+                    inc_T_time_datetime_since_1970 = np.array([
+                        (date - datetime(1970, 1, 1)).total_seconds() / 86400
+                        for date in inc_T_time_datetime
+                    ])
 
                 time_d[tmp_datstr][tmpgrid]['datetime'] = np.array(inc_T_time_datetime)
-                time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(tmp_T_time_datetime_since_1970)
+                time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(inc_T_time_datetime_since_1970)
                 
                 tmp_xarr_data = tmp_xarr_data.assign_coords(t = time_d[tmp_datstr][tmpgrid]['datetime'])
                 xarr_dict[tmp_datstr][tmpgrid].append(tmp_xarr_data)
@@ -757,7 +804,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                     # so check if this dataset has a time dimension - don't add if already there
                     poss_tdims = ['time_counter','time','t']
                     tmp_addtimedim = True
-                    for ss in xarr_dict[tmp_datstr][tmpgrid][tmpldi].dims.keys():
+                    for ss in xarr_dict[tmp_datstr][tmpgrid][tmpldi].sizes:
                         if ss.lower() in poss_tdims:
                             tmp_addtimedim = False
                     if tmp_addtimedim:

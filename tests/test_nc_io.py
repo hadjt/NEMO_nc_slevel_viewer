@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -16,6 +17,52 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         shape = (2, 1, 2, 2)
         return xr.Dataset(
             {"temp": (dimensions, np.ones(shape))},
+        )
+
+    def load_increment_dataset(self, increment_dataset, define_time_dict=None):
+        fname_dict = {
+            "Dataset 1": {
+                "T": ["temperature.nc"],
+                "I": ["increment_1.nc", "increment_2.nc"],
+            }
+        }
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        datasets = {
+            "temperature.nc": self.make_dataset("time_counter"),
+            "increment_1.nc": increment_dataset,
+        }
+
+        def open_dataset(files, **_kwargs):
+            return datasets[files[0]].copy()
+
+        with patch.object(
+            nc_io.xarray, "open_mfdataset", side_effect=open_dataset
+        ):
+            result = nc_io.connect_to_files_with_xarray(
+                ["Dataset 1"],
+                fname_dict,
+                xarr_dict,
+                0,
+                None,
+                None,
+                "time_counter",
+                define_time_dict=define_time_dict,
+            )
+
+        return xarr_dict, result
+
+    @staticmethod
+    def make_increment_dataset(time_values):
+        count = len(time_values)
+        return xr.Dataset(
+            {
+                "temp": (
+                    ("t", "deptht", "y", "x"),
+                    np.ones((count, 1, 2, 2)),
+                ),
+                "time_counter": (("t",), np.zeros(count)),
+                "time": (("t",), time_values),
+            }
         )
 
     @staticmethod
@@ -169,6 +216,91 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         )
         np.testing.assert_array_equal(
             xarr_dict["Dataset 1"]["I"][0].coords["t"].values, expected_times
+        )
+
+    def test_increment_grid_uses_valid_yyyymmdd_time_values(self):
+        increment_dataset = self.make_increment_dataset([20261205, 20261206])
+
+        xarr_dict, result = self.load_increment_dataset(increment_dataset)
+
+        expected_times = np.array(
+            ["2026-12-05", "2026-12-06"], dtype="datetime64[ns]"
+        )
+        np.testing.assert_array_equal(
+            xarr_dict["Dataset 1"]["I"][0].coords["t"].values,
+            expected_times,
+        )
+        self.assertEqual(
+            list(result[5]["Dataset 1"]["I"]["datetime"]),
+            [datetime(2026, 12, 5), datetime(2026, 12, 6)],
+        )
+
+    def test_increment_grid_reads_scalar_yyyymmdd_values_from_files(self):
+        with TemporaryDirectory() as directory:
+            temp_dir = Path(directory)
+            temperature_path = temp_dir / "temperature.nc"
+            self.make_dataset("time_counter").to_netcdf(temperature_path)
+
+            increment_paths = []
+            for index, date_value in enumerate((20261205, 20261206)):
+                dataset = xr.Dataset(
+                    {
+                        "temp": (
+                            ("t", "deptht", "y", "x"),
+                            np.ones((1, 1, 2, 2)),
+                        ),
+                        "time_counter": (("t",), [0.0]),
+                        "time": xr.DataArray(date_value),
+                    }
+                )
+                increment_path = temp_dir / f"increment_{index}.nc"
+                dataset.to_netcdf(increment_path)
+                dataset.close()
+                increment_paths.append(str(increment_path))
+
+            fname_dict = {
+                "Dataset 1": {
+                    "T": [str(temperature_path)],
+                    "I": increment_paths,
+                }
+            }
+            xarr_dict = nc_io.create_xarr_dict(fname_dict)
+            nc_io.connect_to_files_with_xarray(
+                ["Dataset 1"],
+                fname_dict,
+                xarr_dict,
+                0,
+                None,
+                None,
+                "time_counter",
+            )
+            loaded = xarr_dict["Dataset 1"]["I"][0]
+
+            expected_times = np.array(
+                ["2026-12-05", "2026-12-06"], dtype="datetime64[ns]"
+            )
+            np.testing.assert_array_equal(
+                loaded.coords["t"].values, expected_times
+            )
+            loaded.close()
+            xarr_dict["Dataset 1"]["T"][0].close()
+
+    def test_increment_grid_uses_define_time_when_yyyymmdd_values_are_invalid(self):
+        increment_dataset = self.make_increment_dataset([20261305, 20261306])
+        define_time_dict = {
+            "Dataset 1": {"T": (datetime(2026, 12, 1), 12)}
+        }
+
+        xarr_dict, _ = self.load_increment_dataset(
+            increment_dataset, define_time_dict
+        )
+
+        expected_times = np.array(
+            ["2026-12-01T00", "2026-12-01T12"], dtype="datetime64[ns]"
+        )
+        np.testing.assert_array_equal(
+            xarr_dict["Dataset 1"]["I"][0].coords["t"].values,
+            expected_times,
         )
 
     def test_ww3_lead_time_labels_select_expected_time_slices(self):
