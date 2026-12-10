@@ -553,22 +553,10 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         time_d[tmp_datstr] = {}
         #xarr_dict[tmp_datstr] = {}
         for tmpgrid in xarr_dict[tmp_datstr].keys():
-            #pdb.set_trace()
             time_d[tmp_datstr][tmpgrid] = {}
-            #pdb.set_trace()
-            # Increments don't have muliple lead times like other grids.
-            #if tmpgrid != 'I':
-            if tmpgrid not in  ['I','In','Ic']: # 
-                #pdb.set_trace()
+            # Increments don't have multiple lead times like other grids.
+            if tmpgrid not in  ['I','In','Ic']:
                 if (nldi == 0) : # If only loading one lead time:   
-                    #xarr_dict[tmp_datstr][tmpgrid].append(
-                    #    xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                    #    combine='by_coords',parallel = True))  
-                    '''
-                    '''
-                    ###WW3 time ncvar name
-                    # may be required if a problem with WW3 having 25 instantaneous hours every 25 hours.
-                    # if loading in many daily files, there will be repeated hours, so, only load the last 24 hours of the files. 
                     if tmpgrid == 'WW3':
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             _open_ww3_mfdataset(fname_dict[tmp_datstr][tmpgrid])
@@ -577,89 +565,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
                             combine='by_coords',parallel = True)) 
-                        #pdb.set_trace()
                         
                 else: # if loading different lead times. 
-                    #pdb.set_trace()
-                    '''
-                    fc_nday_ldtime = 2
-                    
-                    
-                    tmp_xarr_data = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid],combine='nested', concat_dim='time_counter', parallel = True)
-                    tmptc_np64 = tmp_xarr_data.time_counter.load()
-                    tmptc = np.array([datetime.utcfromtimestamp(((ss.data -  np.datetime64('1970-01-01T00:00:00'))/np.timedelta64(1, 's'))) for ss in tmptc_np64])
-
-                    #fc_len = np.diff(np.where(np.array([ss.days for ss in np.diff(tmptc)])!=1)[0])
-                    fc_len_mat = np.diff(np.where(np.array([ss.days for ss in np.diff(tmptc)])<1)[0])
-                    
-                    if len(fc_len_mat) == 0:
-                        fc_len = 1
-                    else:
-                        if fc_len_mat.std() != 0:
-                            print('not all fc are the same length',fc_len_mat)
-                            pdb.set_trace()
-                        fc_len = ((fc_len_mat).mean()).astype('int')
-                    
-                    
-                    bltc = tmptc[2::fc_len]
-                    bltc_mat = np.array([ss  for ss in bltc for i_i in range(8)] )
-                    ldtc_mat = np.array([ss.days for ss in (tmptc - bltc_mat)])
-
-
-                    tmp_xarr_data = tmp_xarr_data.assign_coords(bull_time = bltc_mat)
-                    tmp_xarr_data = tmp_xarr_data.assign_coords(lead_time = ldtc_mat)
-               
-                    tmpgpby_bull = tmp_xarr_data.groupby('bull_time')
-                    tmpgpby_lead = tmp_xarr_data.groupby('lead_time')
-
-                    for ss in tmpgpby_bull.groups: ss,tmpgpby_bull.groups[ss]
-                    for ss in tmpgpby_lead.groups: ss,tmpgpby_lead.groups[ss]
-
-                    tmp_xarr_data.votemper[tmpgpby_lead.groups[-2],:,:,:]
-                    tmp_xarr_data.votemper[tmpgpby_bull.groups[np.datetime64('2024-05-11T12:00:00.000000000')],:,:,:]
-
-
-                    rootgrp_hpc_time = Dataset('/scratch/frwave/wave_rolling_archive/amm15/amm15_2024101200.nc', 'r', format='NETCDF4')
-                    fcper = rootgrp_hpc_time.variables['forecast_period'][:]
-                    rootgrp_hpc_time.close()
-
-                    pdb.set_trace()
-
-
-
-
-
-                    -12,  fcper[:24]/86400
-                    12, fcper[25:25+24]/86400
-                    36, fcper[25+24:25+24+24]/86400
-                    60, fcper[25+24+24:25+24+24+24]/86400
-                    84, fcper[25+72+1:25+72+1+24]/86400
-                    108, fcper[25+72+1+24:25+72+1+24+24]/86400
-                    132, fcper[25+72+1+24+24:25+72+1+24+24+24]/86400
-                    156, fcper[25+72+1+24+24+24:25+72+1+24+24+24+24]/86400
-
-
-                    -12,  fcper[1:24+1]/86400
-                    12, fcper[25+1:25+24+1]/86400
-                    36, fcper[25+1+24:25+24+24+1]/86400
-                    60, fcper[25+1+24+24:25+24+24+24+1]/86400
-                    84, fcper[25+1+72+1:25+72+1+24+1]/86400
-                    108, fcper[25+1+72+1+24:25+72+1+24+24+1]/86400
-                    132, fcper[25+1+72+1+24+24:25+72+1+24+24+24+1]/86400
-
-                    -12,1,24+1
-                    12,25+1,25+24+1
-                    36,25+1+24,25+24+24+1
-                    60, 25+1+24+24,25+24+24+24+1
-                    84, 25+1+72+1,25+72+1+24+1
-                    108,   25+1+72+1+24,25+72+1+24+24+1
-                    132,   25+1+72+1+24+24,25+72+1+24+24+24+1
-
-
-
-
-                    '''
-                    ###WW3 time ncvar name
                     for li,(ldi,ldilab) in enumerate(zip(ldi_ind_mat, ld_lab_mat)): 
                         if tmpgrid == 'WW3':
                             xarr_dict[tmp_datstr][tmpgrid].append(
@@ -669,22 +576,11 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                                 )
                             )
                         else:
-                            #print(li,(ldi,ldilab))
                             xarr_dict[tmp_datstr][tmpgrid].append(
                                 xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
                                 combine='by_coords',parallel = True, preprocess=lambda ds: ds[{ld_nctvar:slice(ldi,ldi+1)}]))   
 
-                    '''
-                    for li,(ldi,ldilab) in enumerate(zip(ldi_ind_mat, ld_lab_mat)): 
-                        #print(li,(ldi,ldilab))
-                        xarr_dict[tmp_datstr][tmpgrid].append(
-                            xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                            combine='by_coords',parallel = True, preprocess=lambda ds: ds[{ld_nctvar:slice(ldi,ldi+1)}]))   
-                    '''
-            #elif tmpgrid == 'I':
-            else: # elif tmpgrid in  ['I','In','Ic']: # 
-
-                #pdb.set_trace()
+            else:
                 curr_define_time_dict = None
                 if define_time_dict is not None:
                     curr_define_time_dict = define_time_dict.get(
@@ -705,108 +601,6 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                 
                 xarr_dict[tmp_datstr][tmpgrid].append(tmp_xarr_data)
 
-
-                """
-                ######################################################################
-                ######################################################################
-                ######################################################################
-                try:
-                    #tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1']['T'],fname_dict['Dataset 1']['T'][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-
-                    tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1'][gr_1st],fname_dict['Dataset 1'][gr_1st][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
-                        inc_T_time_datetime = tmp_T_time_datetime
-                        inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
-                    else:
-                        inc_T_time_datetime = [tmp_T_time_datetime[0] + timedelta(days = i_i) for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                        tmp_T_time_datetime_since_1970 = [tmp_T_time_datetime_since_1970[0] + i_i*86400 for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-
-                    time_d[tmp_datstr][tmpgrid]['datetime'] = np.array(inc_T_time_datetime)
-                    time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(tmp_T_time_datetime_since_1970)
-
-                    inc_time_done = True
-                except:
-                    inc_time_done = False
-
-
-                # if you are loading increments, without T grid data (i.e. using gr_1st), and you're
-                # loading more than one time, you need to add the time, but you need to load the times from the 
-                # files first. 
-
-
-
-                '''
-                
-                if len(xarr_dict['Dataset 1'][gr_1st]) == 0:
-                    #if len(xarr_dict['Dataset 1'][gr_1st]) == 0:
-                    tmp_T_time_datetime_lst,tmp_T_time_datetime_since_1970_lst = [],[]
-                    for tmp_ii in range(len(fname_dict[tmp_datstr][tmpgrid])):
-                        tmpxarr = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid][tmp_ii], combine='by_coords',parallel = True)
-
-                        tmp_tmp_T_time_datetime,tmp_tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr([tmpxarr],fname_dict['Dataset 1'][gr_1st][tmp_ii],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                        tmp_T_time_datetime_lst.append(tmp_tmp_T_time_datetime[0])
-                        tmp_T_time_datetime_since_1970_lst.append(tmp_tmp_T_time_datetime_since_1970[0])
-                    inc_T_time_datetime =  np.array(tmp_T_time_datetime_lst)
-                    tmp_T_time_datetime_since_1970 = np.array(tmp_T_time_datetime_since_1970_lst)
-                    pdb.set_trace()
-
-                else:
-                    #tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1']['T'],fname_dict['Dataset 1']['T'][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1'][gr_1st],fname_dict['Dataset 1'][gr_1st][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
-                        inc_T_time_datetime = tmp_T_time_datetime
-                        inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
-                    else:
-                        inc_T_time_datetime = [tmp_T_time_datetime[0] + timedelta(days = i_i) for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                        tmp_T_time_datetime_since_1970 = [tmp_T_time_datetime_since_1970[0] + i_i*86400 for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                '''
-
-
-                '''
-                try:
-                #tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1']['T'],fname_dict['Dataset 1']['T'][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1'][gr_1st],fname_dict['Dataset 1'][gr_1st][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
-                        inc_T_time_datetime = tmp_T_time_datetime
-                        inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
-                    else:
-                        inc_T_time_datetime = [tmp_T_time_datetime[0] + timedelta(days = i_i) for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                        tmp_T_time_datetime_since_1970 = [tmp_T_time_datetime_since_1970[0] + i_i*86400 for i_i in range(len(fname_dict[tmp_datstr][tmpgrid]))]
-                except:
-                    #if len(xarr_dict['Dataset 1'][gr_1st]) == 0:
-                    tmp_T_time_datetime_lst,tmp_T_time_datetime_since_1970_lst = [],[]
-                    for tmp_ii in range(len(fname_dict[tmp_datstr][tmpgrid])):
-                        tmpxarr = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid][tmp_ii], combine='by_coords',parallel = True)
-
-                        tmp_tmp_T_time_datetime,tmp_tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr([tmpxarr],fname_dict['Dataset 1'][gr_1st][tmp_ii],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                        tmp_T_time_datetime_lst.append(tmp_tmp_T_time_datetime[0])
-                        tmp_T_time_datetime_since_1970_lst.append(tmp_tmp_T_time_datetime_since_1970[0])
-                    inc_T_time_datetime =  np.array(tmp_T_time_datetime_lst)
-                    tmp_T_time_datetime_since_1970 = np.array(tmp_T_time_datetime_since_1970_lst)
-                pdb.set_trace()
-                '''
-                #time_d[tmp_datstr][tmpgrid]['datetime'] = np.array(inc_T_time_datetime)
-                #time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(tmp_T_time_datetime_since_1970)
-
-                tmp_xarr_data = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid],combine='nested', concat_dim='t', parallel = True)
-
-                if not inc_time_done:
-                    tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr([tmp_xarr_data],fname_dict['Dataset 1'][gr_1st][0],'time_counter','time_counter',None,'%Y%m%d',1,False)
-                    #pdb.set_trace()
-                    time_d[tmp_datstr][tmpgrid]['datetime'] = np.array(tmp_T_time_datetime)
-                    time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(tmp_T_time_datetime_since_1970)
-                tmp_xarr_data.assign_coords(t = time_d[tmp_datstr][tmpgrid]['datetime'])
-                xarr_dict[tmp_datstr][tmpgrid].append(tmp_xarr_data)
-
-
-                """
-
-
-                ######################################################################
-                ######################################################################
-                ######################################################################
-            #pdb.set_trace()    
-
             if do_addtimedim:
                 for tmpldi in range(len(xarr_dict[tmp_datstr][tmpgrid])):
                     # You could be comparing a file with a time dimension with one that doesn't have one,
@@ -817,38 +611,10 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                         if ss.lower() in poss_tdims:
                             tmp_addtimedim = False
                     if tmp_addtimedim:
-                        #pdb.set_trace()
                         xarr_dict[tmp_datstr][tmpgrid][tmpldi] = xarr_dict[tmp_datstr][tmpgrid][tmpldi].expand_dims(dim={"time_counter": 1})
-                        #pdb.set_trace()
                         xarr_dict[tmp_datstr][tmpgrid][tmpldi]["time_counter"]=(['time_counter'],  [0.])
                         xarr_dict[tmp_datstr][tmpgrid][tmpldi]["time_counter"].attrs = {'standard_name':"time",'long_name':"Time axis",'calendar':"gregorian",'units':"seconds since  2025-01-01 00:00:00",'time_origin':" 2025-01-01 00:00:00"}
 
-
-
-                    '''
-                    time_counter:least_significant_digit = 4 ;
-                    time_counter:axis = "T" ;
-                    time_counter:standard_name = "time" ;
-                    time_counter:long_name = "Time axis" ;
-                    time_counter:calendar = "gregorian" ;
-                    time_counter:units = "seconds since  2010-01-01 00:00:00" ;
-                    time_counter:time_origin = " 2010-01-01 00:00:00" ;
-                    time_counter:bounds = "time_counter_bounds" ;
-
-
-                    axis = "T" ;
-                    
-                    '''
-
-                    #xarr_dict[tmp_datstr][tmpgrid][tmpldi].["time_counter"] = tmpnctime
-
-                    #xarr_dict[tmp_datstr][tmpgrid][tmpldi].Dataset({"time_counter": [0]})
-                    #xarr_dict[tmp_datstr][tmpgrid][tmpldi].assign_attrs(units="Celsius", description="Temperature data
-
-            
-                #.expand_dims(dim={"t": 1})
-            #pdb.set_trace()
-            
             # When comparing files/models, only variables that are common to both Datasets are shown. 
             # If comparing models with different names for the same variables, they won't be shown, 
             # as temperature and votemper will be considered different.
