@@ -17,7 +17,7 @@ import textwrap
 import psutil
 
 from scipy.interpolate import griddata
-
+'''
 ### set-up modules
 from NEMO_nc_slevel_viewer_lib import create_config_fnames_dict,create_rootgrp_gdept_dict,create_gdept_ncvarnames
 from NEMO_nc_slevel_viewer_lib import create_col_lst,create_Dataset_lst,create_xarr_dict
@@ -73,6 +73,58 @@ from NEMO_nc_slevel_viewer_lib import process_argparse_Obs_type_hide,process_arg
 from NEMO_nc_slevel_viewer_lib import obs_reset_sel 
 from NEMO_nc_slevel_viewer_lib import Obs_load_init_files_dict,Obs_set_empty_dict,Obs_setup_Obs_vis_d,Obs_setup_Obs_JULD_datetime_dict
 from NEMO_nc_slevel_viewer_lib import Obs_reload_obs,obs_load_selected_point, obs_get_Obs_Type_load_lst
+'''
+
+### set-up modules
+# File / netCDF / xarray set-up
+from NEMO_nc_slevel_viewer_lib_nc_io import create_config_fnames_dict,create_rootgrp_gdept_dict,create_gdept_ncvarnames
+from NEMO_nc_slevel_viewer_lib_nc_io import create_col_lst,create_Dataset_lst,create_xarr_dict
+from NEMO_nc_slevel_viewer_lib_nc_io import create_lon_lat_dict,create_ncvar_lon_lat_time_dict
+from NEMO_nc_slevel_viewer_lib_nc_io import trim_file_dict,remove_extra_end_file_dict
+from NEMO_nc_slevel_viewer_lib_nc_io import connect_to_files_with_xarray,load_grid_dict
+from NEMO_nc_slevel_viewer_lib_nc_io import extract_time_from_xarr,resample_xarray
+
+# Data loading modules
+from NEMO_nc_slevel_viewer_lib_data_loading import add_derived_vars,add_default_nice_varname
+from NEMO_nc_slevel_viewer_lib_data_loading import reload_data_instances_time,reload_hov_data_comb_time,reload_ts_data_comb_time
+from NEMO_nc_slevel_viewer_lib_data_loading import reload_time_dist_data_comb_time
+
+# Regridding / dataset comparison / gradients
+from NEMO_nc_slevel_viewer_lib_regrid import split_secdataset_proc,dataset_comp_func
+from NEMO_nc_slevel_viewer_lib_regrid import reload_map_data_comb,reload_ew_data_comb,reload_ns_data_comb,reload_pf_data_comb
+from NEMO_nc_slevel_viewer_lib_regrid import grad_horiz_ns_data,grad_horiz_ew_data
+from NEMO_nc_slevel_viewer_lib_regrid import grad_vert_ns_data,grad_vert_ew_data,grad_vert_hov_prof_data
+
+# Physics / data manipulation modules
+from NEMO_nc_slevel_viewer_lib_physics import field_gradient_2d, vector_div, vector_curl,sw_dens
+from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
+
+# Plotting / UI modules
+from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
+from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
+from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
+from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
+
+# Grid / coordinates
+from NEMO_nc_slevel_viewer_lib_grid_coordinates import lon_lat_to_str,profile_line,jjii_from_lon_lat
+from NEMO_nc_slevel_viewer_lib_grid_coordinates import load_xypos_dict, int_ind_wgt_from_xypos, ind_from_lon_lat
+
+# Ensemble
+from NEMO_nc_slevel_viewer_lib_ensemble import calc_ens_stat_2d, calc_ens_stat_3d,calc_ens_stat_map
+
+# Argument processing
+from NEMO_nc_slevel_viewer_lib_argument_processing import load_NEMO_nc_viewer_parser,process_argparse_define_time
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_bool
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_fname_dict,process_argparse_configd
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_dataset_lab_d,process_argparse_thd
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_Obs_dict,process_argparse_rename_var
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_forced_dim,process_argparse_EOS
+from NEMO_nc_slevel_viewer_lib_argument_processing import process_argparse_Obs_type_hide,process_argparse_tide_harm_dict
+
+# Observations
+from NEMO_nc_slevel_viewer_lib_observations import obs_reset_sel
+from NEMO_nc_slevel_viewer_lib_observations import Obs_load_init_files_dict,Obs_set_empty_dict,Obs_setup_Obs_vis_d,Obs_setup_Obs_JULD_datetime_dict
+from NEMO_nc_slevel_viewer_lib_observations import Obs_reload_obs,obs_load_selected_point, obs_get_Obs_Type_load_lst
 
 letter_mat = ['a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z']
 
