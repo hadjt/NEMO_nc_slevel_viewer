@@ -101,6 +101,7 @@ from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
+from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
 from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
@@ -3535,73 +3536,24 @@ def nemo_slice_zlev(config = 'amm7',
                 test_clim_code  = False
 
                 if load_second_files & (clim_pair == True)&(secdataset_proc in Dataset_lst) :
-                    if test_clim_code: print('load_second_files & (clim_pair == True)&(secdataset_proc in Dataset_lst)')
-                    '''
-                    # if no xlim present using those from the map.
-                    tmpxlim = cur_xlim
-                    tmpylim = cur_ylim
-                    if cur_xlim is None: tmpxlim = ax[0].get_xlim()#np.array([lon_d[1].min(), lon_d[1].max()])    
-                    if cur_ylim is None: tmpylim = ax[0].get_ylim()#np.array([lat_d[1].min(), lat_d[1].max()])    
-                    '''
-
                     map_dat_reg_mask_1 = (lon_d[1]>tmpxlim[0]) & (lon_d[1]<tmpxlim[1]) & (lat_d[1]>tmpylim[0]) & (lat_d[1]<tmpylim[1])
-
-                    tmp_map_dat_clim_lst = []
-                    for tmp_datstr in Dataset_lst:
-                        if test_clim_code: print('tmp_datstr')
-                        
-                        tmp_map_dat_clim = map_dat_dict[tmp_datstr][map_dat_reg_mask_1]
-                        tmp_map_dat_clim = tmp_map_dat_clim[tmp_map_dat_clim.mask == False]
-
-                        if len(tmp_map_dat_clim)>2:
-                            tmp_map_dat_clim_lst.append(np.percentile(tmp_map_dat_clim,(5,95)))
-                        
-                        if test_clim_code: print('tmp_map_dat_clim_lst.append(np.percentile(tmp_map_dat_clim,(5,95)))')
-                        
-                        
-                    tmp_map_dat_clim_mat = np.ma.array(tmp_map_dat_clim_lst).ravel()
-                    if tmp_map_dat_clim_mat.size>1:
-                        map_clim = np.ma.array([tmp_map_dat_clim_mat.min(),tmp_map_dat_clim_mat.max()])
-
-                        if clim_sym: map_clim = np.ma.array([-1,1])*np.abs(map_clim).max()
-                        if map_clim.mask.any() == False:
-                            
-                            if test_clim_code: print('set_clim_pcolor(map_clim, ax = ax[0])')
-                        
-                            set_clim_pcolor(map_clim, ax = ax[0])
-                            #pdb.set_trace()
-                            if do_adjacent_map & Sec_regrid & (secdataset_proc in Dataset_lst):
-                                if test_clim_code: print('for tmppax in pax: tmppax.set_clim(map_clim)')
-                                for tmppax in pax: tmppax.set_clim(map_clim)
-
-                    
-                    if test_clim_code: print('if map_clim.mask.any() == False: set_clim_pcolor(map_clim, ax = ax[0])')
-                    # only apply to ns and ew slices, and hov if 3d variable. 
+                    map_clim = shared_percentile_clim(
+                        (map_dat_dict[name][map_dat_reg_mask_1] for name in Dataset_lst),
+                        sym=clim_sym,
+                    )
+                    if map_clim is not None:
+                        set_clim_pcolor(map_clim, ax=ax[0])
+                        if do_adjacent_map & Sec_regrid & (secdataset_proc in Dataset_lst):
+                            for tmppax in pax:
+                                tmppax.set_clim(map_clim)
 
                     if var_dim[var] == 4:
-
-                        if test_clim_code: print('if var_dim[var] == 4:')
-                        '''
-                        
-                        ew_dat_reg_mask_1 = (ew_slice_x>tmpxlim[0]) & (ew_slice_x<tmpxlim[1]) 
-                        ns_dat_reg_mask_1 = (ns_slice_x>tmpylim[0]) & (ns_slice_x<tmpylim[1])
-                        
-                        ns_slice_x = ns_slice_dict['x']
-                        ew_slice_x = ew_slice_dict['x']
-                        ns_slice_y = ns_slice_dict['y']
-                        ew_slice_y = ew_slice_dict['y']
-                        '''
-
-                        # Not updated for Sec_regrid_slice
                         ew_dat_reg_mask_1 = (ew_slice_dict['x']>tmpxlim[0]) & (ew_slice_dict['x']<tmpxlim[1]) 
                         ns_dat_reg_mask_1 = (ns_slice_dict['x']>tmpylim[0]) & (ns_slice_dict['x']<tmpylim[1])
-                        if test_clim_code: print("'ns_dat_reg_mask_1 = (ns_slice_dict['x']>tmpylim[0]) & (ns_slice_dict['x']<tmpylim[1])'")
                         
                         tmp_ew_dat_clim_lst,tmp_ns_dat_clim_lst, tmp_hov_dat_clim_lst = [],[],[]
 
                         for tmp_datstr in Dataset_lst:
-                            if test_clim_code: print('for tmp_datstr in Dataset_lst:',tmp_datstr)
-
                             tmp_ew_slice_dict = ew_slice_dict[tmp_datstr]
                             tmp_ns_slice_dict = ns_slice_dict[tmp_datstr]
                             tmp_hov_dat_dict = hov_dat_dict[tmp_datstr]
@@ -3610,69 +3562,21 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 tmp_ew_slice_dict = ew_slice_dict['Sec Grid'][tmp_datstr]['data'].copy()
                                 tmp_ns_slice_dict = ns_slice_dict['Sec Grid'][tmp_datstr]['data'].copy()
-                                #tmp_hov_dat_dict = hov_dat_dict['Sec Grid'][tmp_datstr]['data'].copy()
-
-
-                                #if tmp_datstr != Dataset_lst[0]:
                                 ew_dat_reg_mask_1 = (ew_slice_dict['Sec Grid'][tmp_datstr]['x']>tmpxlim[0]) & (ew_slice_dict['Sec Grid'][tmp_datstr]['x']<tmpxlim[1]) 
                                 ns_dat_reg_mask_1 = (ns_slice_dict['Sec Grid'][tmp_datstr]['x']>tmpylim[0]) & (ns_slice_dict['Sec Grid'][tmp_datstr]['x']<tmpylim[1])
-                                #ew_slice_dict['Sec Grid'][tmp_datstr]['x']
+                            tmp_ew_dat_clim_lst.append(tmp_ew_slice_dict[:,ew_dat_reg_mask_1])
+                            tmp_ns_dat_clim_lst.append(tmp_ns_slice_dict[:,ns_dat_reg_mask_1])
+                            tmp_hov_dat_clim_lst.append(tmp_hov_dat_dict)
 
-
-                            #tmp_ew_dat_clim = ew_slice_dict[tmp_datstr][:,ew_dat_reg_mask_1]
-                            #tmp_ns_dat_clim = ns_slice_dict[tmp_datstr][:,ns_dat_reg_mask_1]
-                            #tmp_hov_dat_clim = hov_dat_dict[tmp_datstr].copy()
-
-                            tmp_ew_dat_clim = tmp_ew_slice_dict[:,ew_dat_reg_mask_1]
-                            tmp_ns_dat_clim = tmp_ns_slice_dict[:,ns_dat_reg_mask_1]
-                            tmp_hov_dat_clim = tmp_hov_dat_dict.copy()
-                            if test_clim_code: print('tmp_hov_dat_clim = hov_dat_dict[tmp_datstr].copy()',tmp_datstr)
-
-                            tmp_ew_dat_clim = tmp_ew_dat_clim[tmp_ew_dat_clim.mask == False]
-                            tmp_ns_dat_clim = tmp_ns_dat_clim[tmp_ns_dat_clim.mask == False]
-                            tmp_hov_dat_clim = tmp_hov_dat_clim[tmp_hov_dat_clim.mask == False]
-                            if test_clim_code: print('tmp_hov_dat_clim = tmp_hov_dat_clim[tmp_hov_dat_clim.mask == False]',tmp_datstr)
-
-
-                            if len(tmp_ew_dat_clim)>2:   
-                                tmp_ew_dat_clim_lst.append(np.percentile(tmp_ew_dat_clim,(5,95)))
-
-                            if len(tmp_ns_dat_clim)>2:   
-                                tmp_ns_dat_clim_lst.append(np.percentile(tmp_ns_dat_clim,(5,95)))
-
-                            if len(tmp_hov_dat_clim)>2:  
-                                tmp_hov_dat_clim_lst.append(np.percentile(tmp_hov_dat_clim,(5,95)))
-
-
-                            if test_clim_code: print('tmp_hov_dat_clim_lst.append(np.percentile(tmp_hov_dat_clim,(5,95)))',tmp_datstr)
-
-
-                        tmp_ew_dat_clim_mat =  np.ma.array(tmp_ew_dat_clim_lst).ravel()
-                        tmp_ns_dat_clim_mat =  np.ma.array(tmp_ns_dat_clim_lst).ravel()
-                        tmp_hov_dat_clim_mat = np.ma.array(tmp_hov_dat_clim_lst).ravel()
-                        if test_clim_code: print('tmp_hov_dat_clim_mat')
-
-
-                        if tmp_ew_dat_clim_mat.size>1:
-                            ew_clim = np.ma.array([tmp_ew_dat_clim_mat.min(),tmp_ew_dat_clim_mat.max()])
-                            if clim_sym: ew_clim = np.ma.array([-1,1])*np.abs(ew_clim).max()
-                            if ew_clim.mask.any() == False: set_clim_pcolor(ew_clim, ax = ax[1])
-
-                        if test_clim_code: print('ew_clim')
-
-                        if tmp_ns_dat_clim_mat.size>1:
-                            ns_clim = np.ma.array([tmp_ns_dat_clim_mat.min(),tmp_ns_dat_clim_mat.max()])
-                            if clim_sym: ns_clim = np.ma.array([-1,1])*np.abs(ns_clim).max()
-                            if ns_clim.mask.any() == False: set_clim_pcolor(ns_clim, ax = ax[2])
-
-                        if test_clim_code: print('ns_clim')
-
-                        if tmp_hov_dat_clim_mat.size>1:
-                            hov_clim = np.ma.array([tmp_hov_dat_clim_mat.min(),tmp_hov_dat_clim_mat.max()])
-                            if clim_sym: hov_clim = np.ma.array([-1,1])*np.abs(hov_clim).max()
-                            if hov_clim.mask.any() == False: set_clim_pcolor(hov_clim, ax = ax[3])
-                        if test_clim_code: print('hov_clim')
-#
+                        ew_clim = shared_percentile_clim(tmp_ew_dat_clim_lst, sym=clim_sym)
+                        ns_clim = shared_percentile_clim(tmp_ns_dat_clim_lst, sym=clim_sym)
+                        hov_clim = shared_percentile_clim(tmp_hov_dat_clim_lst, sym=clim_sym)
+                        if ew_clim is not None:
+                            set_clim_pcolor(ew_clim, ax=ax[1])
+                        if ns_clim is not None:
+                            set_clim_pcolor(ns_clim, ax=ax[2])
+                        if hov_clim is not None:
+                            set_clim_pcolor(hov_clim, ax=ax[3])
                             
                 else:
                     if test_clim_code: print('else')

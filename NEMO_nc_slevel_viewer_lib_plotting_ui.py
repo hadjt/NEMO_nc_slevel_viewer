@@ -141,6 +141,31 @@ def set_clim_pcolor(clim_in_tuple,ax = None):
             child.set_clim(clim_in_tuple)
 
 
+def shared_percentile_clim(arrays, sym=False):
+    """Return shared 5th-95th percentile limits for an iterable of arrays.
+
+    Compute percentiles separately for each array, then take the lowest lower
+    and highest upper endpoint. Ignore masked and nonfinite values, and exclude
+    arrays with fewer than three usable values. Return None if none qualify;
+    callers should then leave the existing plot limits unchanged.
+    If sym is True, expand the limits symmetrically about zero.
+    """
+    percentiles = []
+    for array in arrays:
+        values = np.ma.asarray(array).compressed()
+        values = values[np.isfinite(values)]
+        if values.size > 2:
+            percentiles.append(np.percentile(values, (5, 95)))
+    if not percentiles:
+        return None
+
+    endpoints = np.asarray(percentiles)
+    limits = np.array([endpoints[:, 0].min(), endpoints[:, 1].max()])
+    if sym:
+        limits = np.array([-1, 1]) * np.abs(limits).max()
+    return limits
+
+
 def set_perc_clim_pcolor(perc_in_min,perc_in_max, sym = False,ax = None):
     """
     Set the colour limits of the pcolor / pcolormesh on an axes to percentiles of its data.
@@ -1308,4 +1333,4 @@ def load_nemo_slice_zlev_helptext():
 
 
 
-__all__ = ['scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']
+__all__ = ['scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'shared_percentile_clim', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']
