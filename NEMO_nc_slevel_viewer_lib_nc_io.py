@@ -1543,7 +1543,11 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
                            #missing_time_baseline = datetime(*datetime.now().timetuple()[:3]),
                            curr_define_time_dict = None):
     '''
-    
+    Extract dates using the resolved time variable.
+
+    Raises ValueError if that variable is absent; numeric placeholder values
+    retain the existing configured-time fallback.
+
     time_datetime,time_datetime_since_1970,ntime = extract_time_from_xarr(xarr_dict['Dataset 1']['T'],fname_dict['Dataset 1']['T'][0],date_in_ind,date_fmt,verbose_debugging)
     '''
     #pdb.set_trace()
@@ -1582,10 +1586,12 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
 
     try:
         nctime = xarr_dict_in[0].variables[time_varname]
-    except:
-
-
-        pdb.set_trace()
+    except KeyError as error:
+        raise ValueError(
+            f"{ex_fname_in}: time variable {time_varname!r} was not found. "
+            f"Available variables: {list(xarr_dict_in[0].variables)!r}. "
+            "Check the selected grid and time-variable name."
+        ) from error
 
 
     try:

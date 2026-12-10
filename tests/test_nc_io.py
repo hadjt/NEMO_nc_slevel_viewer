@@ -550,6 +550,25 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         )
         self.assertEqual(count, 2)
 
+    def test_missing_time_variable_raises_descriptive_error_without_debugger(self):
+        dataset = self.make_dataset("t")
+        for time_name in ("time_counter", None):
+            with self.subTest(time_name=time_name):
+                with patch.object(
+                    nc_io.pdb, "set_trace",
+                    side_effect=AssertionError("Unexpected debugger entry"),
+                ) as set_trace:
+                    with self.assertRaisesRegex(
+                        ValueError, "increment.nc.*time variable"
+                    ) as error:
+                        nc_io.extract_time_from_xarr(
+                            [dataset], "increment.nc", time_name, "t",
+                            None, "%Y%m%d", 0, False,
+                        )
+                self.assertIn(repr(time_name), str(error.exception))
+                self.assertIn("temp", str(error.exception))
+                set_trace.assert_not_called()
+
     def test_ww3_lead_time_labels_select_expected_time_slices(self):
         expected_slices = {
             "-12": (1, 25),
