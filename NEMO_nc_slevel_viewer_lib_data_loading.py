@@ -45,6 +45,68 @@ def reload_data_instances_time(var,thd,ldi,ti,current_time_datetime_since_1970,t
                                var_d,var_grid,lon_d,lat_d, xarr_dict, grid_dict,var_dim,Dataset_lst,load_2nd_files,
                                do_LBC = None, do_LBC_d = None,LBC_coord_d = None, EOS_d = None,do_match_time = True,
                                tide_harm_d=None):
+    """
+    Load the data for one variable at one time, for every dataset, ready for plotting.
+
+    Reads the variable from the xarray files (3D or 4D, thinned or cut out as set in thd),
+    adding tidal harmonics if requested and applying temperature/salinity equation of
+    state conversions (EOS_d) and lateral boundary data (do_LBC). Derived variables
+    (e.g. rho, N2, pea, barotropic/baroclinic and volume transport magnitude, direction,
+    divergence and curl, wind magnitude, stream function) are computed from the
+    underlying fields. WAVEWATCH III data is mapped to the model grid.
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    thd : dict
+        Thinning options.
+    ldi : int
+        Index of the file containing the time.
+    ti : int
+        Time index within that file.
+    current_time_datetime_since_1970 : float
+        Time (seconds since 1970) being loaded.
+    time_d : dict
+        Time information per dataset and grid.
+    var_d, var_grid : dict
+        Variable lists and grids per dataset (see connect_to_files_with_xarray).
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    xarr_dict : dict
+        xarray datasets per dataset and grid.
+    grid_dict : dict
+        Grid metrics per dataset.
+    var_dim : dict
+        {variable: number of dimensions}.
+    Dataset_lst : list of str
+        Dataset names.
+    load_2nd_files : bool
+        Whether further datasets are loaded.
+    do_LBC, do_LBC_d, LBC_coord_d : optional
+        Lateral boundary condition options.
+    EOS_d : dict, optional
+        Equation of state conversion options (see process_argparse_EOS).
+    do_match_time : bool
+        Match the time of secondary datasets to Dataset 1.
+    tide_harm_d : dict, optional
+        Tidal harmonic options (see process_argparse_tide_harm_dict).
+
+    Returns
+    -------
+    data_inst : dict
+        data_inst['Dataset N'] = data for the variable.
+    preload_data_ti, preload_data_var, preload_data_ldi
+        Time index, variable and file index the data were loaded for (to avoid reloading).
+
+    Example
+    -------
+    >>> data_inst, preload_data_ti, preload_data_var, preload_data_ldi = reload_data_instances_time(
+    ...     var, thd, ldi, ti, time_datetime_since_1970[ti], time_d, var_d, var_grid, lon_d, lat_d,
+    ...     xarr_dict, grid_dict, var_dim, Dataset_lst, load_second_files, do_LBC=do_LBC,
+    ...     do_LBC_d=do_LBC_d, LBC_coord_d=LBC_coord_d, EOS_d=EOS_d, do_match_time=do_match_time,
+    ...     tide_harm_d=tide_harm_d)
+    """
     #do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d
     tmp_var_U, tmp_var_V = 'vozocrtx','vomecrty'
 
@@ -695,6 +757,74 @@ def reload_data_instances_time(var,thd,ldi,ti,current_time_datetime_since_1970,t
 def reload_time_dist_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,time_datetime,time_d,
                               ii_in,jj_in,iijj_ind,nz,ntime,grid_dict,z_meth,zz,zi,lon_d,lat_d,xarr_dict,do_mask_dict,load_2nd_files,Dataset_lst,configd,
                               do_LBC = None, do_LBC_d = None,LBC_coord_d = None, EOS_d = None,do_match_time = True,secdataset_proc = None):       
+    """
+    Load the data for a time-distance (Hovmoller-like) plot along a path, for every dataset.
+
+    Loads the variable (or derived variable) at each time along the selected
+    section, at the selected depth method (z_meth, zz or zi), for Dataset 1 and,
+    where present, secondary datasets and their differences.
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    var_mat : array-like
+        All variables of Dataset 1.
+    var_grid, var_dim : dict
+        Grids and number of dimensions per variable.
+    deriv_var : list of str
+        Derived variables (var_d['d']).
+    ldi : int
+        Index of the first file to load.
+    thd : dict
+        Thinning options.
+    time_datetime : array-like
+        Datetimes of all times.
+    time_d : dict
+        Time information per dataset and grid.
+    ii_in, jj_in : int
+        Selected location on the Dataset 1 grid.
+    iijj_ind : dict
+        Matching i, j indices on each secondary dataset's grid.
+    nz, ntime : int
+        Number of depth levels and times.
+    grid_dict : dict
+        Grid metrics per dataset.
+    z_meth : str
+        Depth method ('ss', 'nb', 'z_slice', 'z_index', ...).
+    zz : float
+        Depth for 'z_slice'.
+    zi : int
+        Level for 'z_index'.
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    xarr_dict : dict
+        xarray datasets per dataset and grid.
+    do_mask_dict : dict
+        {dataset: bool}, whether to apply tmask.
+    load_2nd_files : bool
+        Whether further datasets are loaded.
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+    do_LBC, do_LBC_d, LBC_coord_d, EOS_d, do_match_time
+        As for reload_data_instances_time.
+    secdataset_proc : str, optional
+        Dataset selection (e.g. 'Dataset 2' or 'Dat2-Dat1').
+
+    Returns
+    -------
+    numpy.ndarray
+        Time-distance data for the selected dataset(s).
+
+    Example
+    -------
+    >>> timdist_dat_dict = reload_time_dist_data_comb_time(var, var_d[1]['mat'], var_grid, var_dim,
+    ...     var_d['d'], ldi, thd, time_datetime, time_d, ii, jj, iijj_ind, nz, ntime, grid_dict,
+    ...     z_meth, zz, zi, lon_d, lat_d, xarr_dict, do_mask_dict, load_second_files, Dataset_lst, configd,
+    ...     secdataset_proc=secdataset_proc)
+    """
     #Dataset_lst = [ss for ss in xarr_dict.keys()]   
     # #do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d   
     Dataset_lst_secondary = Dataset_lst.copy()
@@ -1213,6 +1343,66 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
                               load_2nd_files,Dataset_lst,configd,
                               do_LBC = None, do_LBC_d = None,LBC_coord_d = None, EOS_d = None,
                               do_match_time = True,tide_harm_d = None):       
+    """
+    Load the data for a Hovmoller (depth against time) plot at the selected location, for every dataset.
+
+    For every time, the profile at (ii_in, jj_in) is read from the files (and derived
+    variables computed from their components), for Dataset 1 and secondary datasets
+    on their own grids.
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    var_mat : array-like
+        All variables of Dataset 1.
+    var_grid, var_dim : dict
+        Grids and number of dimensions per variable.
+    deriv_var : list of str
+        Derived variables (var_d['d']).
+    ldi : int
+        Index of the first file to load.
+    thd : dict
+        Thinning options.
+    time_datetime : array-like
+        Datetimes of all times.
+    time_d : dict
+        Time information per dataset and grid.
+    ii_in, jj_in : int
+        Selected location on the Dataset 1 grid.
+    iijj_ind : dict
+        Matching i, j indices on each secondary dataset's grid.
+    nz, ntime : int
+        Number of depth levels and times.
+    grid_dict : dict
+        Grid metrics per dataset.
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    xarr_dict : dict
+        xarray datasets per dataset and grid.
+    do_mask_dict : dict
+        {dataset: bool}, whether to apply tmask.
+    load_2nd_files : bool
+        Whether further datasets are loaded.
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+    do_LBC, do_LBC_d, LBC_coord_d, EOS_d, do_match_time, tide_harm_d
+        As for reload_data_instances_time.
+
+    Returns
+    -------
+    dict
+        hov_dat['x'] = times, hov_dat['y'] = depths, and hov_dat['Dataset N'] = (depth, time) data.
+
+    Example
+    -------
+    >>> hov_dat_dict = reload_hov_data_comb_time(var, var_d[1]['mat'], var_grid, var_dim, var_d['d'],
+    ...     ldi, thd, time_datetime, time_d, ii, jj, iijj_ind, nz, ntime, grid_dict, lon_d, lat_d,
+    ...     xarr_dict, do_mask_dict, load_second_files, Dataset_lst, configd, do_LBC=do_LBC,
+    ...     do_LBC_d=do_LBC_d, LBC_coord_d=LBC_coord_d, EOS_d=EOS_d, do_match_time=do_match_time)
+    """
     #Dataset_lst = [ss for ss in xarr_dict.keys()]   
     # #do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d   
     Dataset_lst_secondary = Dataset_lst.copy()
@@ -1821,6 +2011,75 @@ def reload_hov_data_comb_time(var,var_mat,var_grid,var_dim,deriv_var,ldi,thd,tim
 def reload_ts_data_comb_time(var,var_dim,var_grid,ii_in,jj_in,iijj_ind,ldi,hov_dat_dict,time_datetime,time_d,z_meth,zz,zi,lon_d,lat_d,
                              xarr_dict,do_mask_dict,grid_dict,thd,var_mat,deriv_var,nz,ntime,configd,Dataset_lst,load_2nd_files,
                              do_LBC = None, do_LBC_d = None,LBC_coord_d = None, EOS_d = None,do_match_time = True,tide_harm_d = None):
+    """
+    Load the time series at the selected location, for every dataset.
+
+    Where a Hovmoller (depth/time) array is available the series is taken from it
+    (using z_meth, zz or zi to pick the depth); otherwise the values are read from the
+    files for each time. Secondary datasets use their own grid indices (iijj_ind).
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    var_dim, var_grid : dict
+        Number of dimensions and grids per variable.
+    ii_in, jj_in : int
+        Selected location on the Dataset 1 grid.
+    iijj_ind : dict
+        Matching i, j indices on each secondary dataset's grid.
+    ldi : int
+        Index of the first file to load.
+    hov_dat_dict : dict
+        Hovmoller data from reload_hov_data_comb_time ('x' holds the times).
+    time_datetime : array-like
+        Datetimes of all times.
+    time_d : dict
+        Time information per dataset and grid.
+    z_meth : str
+        Depth method ('ss', 'nb', 'z_slice', 'z_index', ...).
+    zz : float
+        Depth for 'z_slice'.
+    zi : int
+        Level for 'z_index'.
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    xarr_dict : dict
+        xarray datasets per dataset and grid.
+    do_mask_dict : dict
+        {dataset: bool}, whether to apply tmask.
+    grid_dict : dict
+        Grid metrics per dataset.
+    thd : dict
+        Thinning options.
+    var_mat : array-like
+        All variables of Dataset 1.
+    deriv_var : list of str
+        Derived variables (var_d['d']).
+    nz, ntime : int
+        Number of depth levels and times.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    load_2nd_files : bool
+        Whether further datasets are loaded.
+    do_LBC, do_LBC_d, LBC_coord_d, EOS_d, do_match_time, tide_harm_d
+        As for reload_data_instances_time.
+
+    Returns
+    -------
+    dict
+        ts_dat_dict['x'] = times and ts_dat_dict['Dataset N'] = time series.
+
+    Example
+    -------
+    >>> ts_dat_dict = reload_ts_data_comb_time(var, var_dim, var_grid, ii, jj, iijj_ind, ldi,
+    ...     hov_dat_dict, time_datetime, time_d, z_meth, zz, zi, lon_d, lat_d, xarr_dict, do_mask_dict,
+    ...     grid_dict, thd, var_d[1]['mat'], var_d['d'], nz, ntime, configd, Dataset_lst,
+    ...     load_second_files, do_LBC=do_LBC, do_LBC_d=do_LBC_d, LBC_coord_d=LBC_coord_d,
+    ...     EOS_d=EOS_d, do_match_time=do_match_time)
+    """
     #do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d
     #Dataset_lst = [ss for ss in hov_dat_dict.keys()]      
     #Dataset_lst.remove('x')       
@@ -2151,6 +2410,27 @@ def reload_ts_data_comb_time(var,var_dim,var_grid,ii_in,jj_in,iijj_ind,ldi,hov_d
 
 
 def add_default_nice_varname(nice_varname_dict_in):
+    """
+    Add the default human-readable names (for plot titles and labels) of known variables.
+
+    Maps NEMO variable names to descriptive names, e.g. 'votemper' -> 'Temperature',
+    'vosaline' -> 'Salinity', 'pea' -> 'Potential Energy Anomaly'. The input dictionary
+    is copied, not changed.
+
+    Parameters
+    ----------
+    nice_varname_dict_in : dict
+        Existing {variable name: descriptive name}, possibly empty.
+
+    Returns
+    -------
+    dict
+        Copy of the input with the default names added.
+
+    Example
+    -------
+    >>> nice_varname_dict = add_default_nice_varname(nice_varname_dict)
+    """
 
     nice_varname_dict = nice_varname_dict_in.copy()
 
@@ -2342,6 +2622,37 @@ def add_default_nice_varname(nice_varname_dict_in):
 
 
 def add_derived_vars(var_d,var_dim, var_grid,Dataset_lst):
+    """
+    Add the variables that can be calculated from the variables present in each dataset.
+
+    For each dataset, derived variables are appended to its variable list when the
+    inputs exist: from votemper and vosaline: pea, peat, peas, rho, N2, N2max, Pync_Th,
+    Pync_Z; from velocities (vozocrtx/vomecrty, ubar/vobtcrtx, transports):
+    barotropic, baroclinic and volume transport magnitude, direction (phi),
+    divergence and curl, and stream functions; and wnd_mag from uwnd and vwnd.
+    Their dimensions and grids are recorded as well.
+
+    Parameters
+    ----------
+    var_d : dict
+        Variable names per dataset number ('mat') and the list of derived names ('d');
+        updated in place.
+    var_dim : dict
+        {variable: number of dimensions}; updated in place.
+    var_grid : dict
+        var_grid['Dataset N'][variable] = grids; updated in place.
+    Dataset_lst : list of str
+        Dataset names.
+
+    Returns
+    -------
+    var_d, var_dim, var_grid : dict
+        The updated dictionaries.
+
+    Example
+    -------
+    >>> var_d, var_dim, var_grid = add_derived_vars(var_d, var_dim, var_grid, Dataset_lst)
+    """
 
     print(Dataset_lst)
     for tmp_datstr in Dataset_lst: # xarr_dict.keys():

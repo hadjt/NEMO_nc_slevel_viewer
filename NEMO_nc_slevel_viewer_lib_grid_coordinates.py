@@ -38,6 +38,27 @@ except ImportError:
 
 
 def rotated_grid_transform(grid_in, option, SP_coor):
+    """
+    Transform lon/lat between a regular and a rotated-pole grid.
+
+    Parameters
+    ----------
+    grid_in : tuple of (lon, lat)
+        Longitudes and latitudes (degrees) to transform.
+    option : int
+        1 = regular to rotated, anything else = rotated to regular.
+    SP_coor : array-like [lon, lat]
+        Location of the rotated South Pole (degrees).
+
+    Returns
+    -------
+    lon_new, lat_new : arrays
+        Transformed longitude and latitude (degrees).
+
+    Example
+    -------
+    >>> rot_lon, rot_lat = rotated_grid_transform((lon, lat), 1, SP_coor)
+    """
 
     #https://gis.stackexchange.com/questions/10808/manually-transforming-rotated-lat-lon-to-regular-lat-lon/14445#14445
 
@@ -88,16 +109,74 @@ def rotated_grid_transform(grid_in, option, SP_coor):
 
 
 def rotated_grid_from_amm15(lon_in,lat_in, SP_coor = np.array([ -2.5, -37.5])):
+    """
+    Convert AMM15 regular lon/lat to rotated-pole lon/lat (inputs are copied, not modified).
+
+    Parameters
+    ----------
+    lon_in, lat_in : arrays
+        Longitude and latitude (degrees).
+    SP_coor : array-like [lon, lat]
+        Rotated South Pole location (default is the AMM15 pole).
+
+    Returns
+    -------
+    lon_new, lat_new : arrays
+        Rotated-grid longitude and latitude.
+
+    Example
+    -------
+    >>> rot_lon, rot_lat = rotated_grid_from_amm15(nav_lon, nav_lat)
+    """
     lon_new,lat_new = rotated_grid_transform((lon_in.copy(),lat_in.copy()), 1, SP_coor)
     return lon_new,lat_new
 
 
 def rotated_grid_to_amm15(lon_in,lat_in, SP_coor = np.array([ -2.5, -37.5])):
+    """
+    Convert rotated-pole lon/lat to AMM15 regular lon/lat (inputs are copied, not modified).
+
+    Parameters
+    ----------
+    lon_in, lat_in : arrays
+        Rotated-grid longitude and latitude (degrees).
+    SP_coor : array-like [lon, lat]
+        Rotated South Pole location (default is the AMM15 pole).
+
+    Returns
+    -------
+    lon_old, lat_old : arrays
+        Regular longitude and latitude.
+
+    Example
+    -------
+    >>> lon, lat = rotated_grid_to_amm15(rot_lon, rot_lat)
+    """
     lon_old,lat_old = rotated_grid_transform((lon_in.copy(),lat_in.copy()), 0, SP_coor)
     return lon_old,lat_old
 
 
 def reduce_rotamm15_grid(nav_lon, nav_lat):
+    """
+    Reduce the 2D AMM15 lon/lat arrays to 1D axes in the rotated grid.
+
+    Converts to rotated coordinates (using the module-level SP_coor) and
+    averages over rows/columns, since the rotated grid is regular.
+
+    Parameters
+    ----------
+    nav_lon, nav_lat : 2D arrays
+        AMM15 longitude and latitude (ny, nx).
+
+    Returns
+    -------
+    rot_lon_axis : 1D array (nx)
+    rot_lat_axis : 1D array (ny)
+
+    Example
+    -------
+    >>> rot_lon_axis, rot_lat_axis = reduce_rotamm15_grid(nav_lon, nav_lat)
+    """
     lon_orig = nav_lon
     lat_orig = nav_lat
     lon_new,lat_new = rotated_grid_from_amm15(lon_orig.copy(),lat_orig.copy(),  SP_coor)
@@ -109,6 +188,22 @@ def reduce_rotamm15_grid(nav_lon, nav_lat):
 
 
 def testing_rot_pole(nav_lon, nav_lat):
+    """
+    Development test of the rotated-pole transforms (not used in normal operation).
+
+    Round-trips a subsampled AMM15 grid through the rotation, prints a
+    reference point (to compare with an online converter), plots the results,
+    then drops into the debugger (pdb.set_trace).
+
+    Parameters
+    ----------
+    nav_lon, nav_lat : 2D arrays
+        AMM15 longitude and latitude.
+
+    Example
+    -------
+    >>> testing_rot_pole(nav_lon, nav_lat)
+    """
     import matplotlib.pyplot as plt
     lon_orig = nav_lon[::4,::4]
     lat_orig = nav_lat[::4,::4]
@@ -173,6 +268,29 @@ def testing_rot_pole(nav_lon, nav_lat):
 
 
 def lon_lat_to_str(lon,lat,lonlatstr_format = '%.2f'):
+    """
+    Format a longitude/latitude as strings, with degree signs and N/S/E/W.
+
+    Parameters
+    ----------
+    lon, lat : float
+        Longitude and latitude (degrees).
+    lonlatstr_format : str
+        Number format, e.g. '%.2f'.
+
+    Returns
+    -------
+    lat_lon_str : str
+        e.g. '57.40°N 10.67°E'.
+    lonstr, latstr : str
+        Individual strings, e.g. '10.67°E'.
+    lat_lon_strfname : str
+        Filename-safe version without degree signs, e.g. '57.40N_10.67E'.
+
+    Example
+    -------
+    >>> lat_lon_str, lonstr, latstr, lat_lon_strfname = lon_lat_to_str(10.67, 57.4)
+    """
     
     degree_sign= u'\N{DEGREE SIGN}'
     #pdb.set_trace()
@@ -198,6 +316,33 @@ def lon_lat_to_str(lon,lat,lonlatstr_format = '%.2f'):
 
 
 def profile_line(xlim,ylim,nint = 2000,ni = 375,plotting = False):
+    """
+    Build a cross-section path between two grid points using only N/S/E/W steps.
+
+    Points are interpolated between the end points, rounded to integers, and
+    any diagonal steps are split into two horizontal/vertical steps.
+
+    Parameters
+    ----------
+    xlim, ylim : sequences of 2 numbers
+        Start and end grid indices in x and y.
+    nint : int
+        Number of interpolation points used for the first guess.
+    ni : int
+        Grid size used to combine the two indices into one value (must exceed
+        the largest y index).
+    plotting : bool
+        Plot the intermediate steps.
+
+    Returns
+    -------
+    i_out, j_out : 1D int arrays
+        Grid indices along the path.
+
+    Example
+    -------
+    >>> i_out, j_out = profile_line([10, 50], [20, 60])
+    """
 
     # Create a cross-section between two points, containing only N/S/E/W segements.
     # Also give the direction of each segment, using the DIA/diadct.F90 convention (0:E,1:W,2:S,3:N)
@@ -297,6 +442,31 @@ def profile_line(xlim,ylim,nint = 2000,ni = 375,plotting = False):
 
 
 def jjii_from_lon_lat(lon_in, lat_in, lon_d_in,lat_d_in,config = 'orca12', predict_out_of_domain = False):
+    """
+    Find the nearest grid box (j, i) to a lon/lat, by minimum distance in degrees.
+
+    Parameters
+    ----------
+    lon_in, lat_in : float
+        Target longitude and latitude.
+    lon_d_in, lat_d_in : 2D arrays
+        Grid longitude and latitude (ny, nx).
+    config : str
+        Not used.
+    predict_out_of_domain : bool
+        If True, also return whether the point lies within about one grid
+        box of the domain (distance to the nearest box < median diagonal grid spacing).
+
+    Returns
+    -------
+    sel_jj, sel_ii : int
+        Nearest grid indices (and valid_point : bool, if predict_out_of_domain).
+
+    Example
+    -------
+    >>> jj, ii = jjii_from_lon_lat(-3.5, 52.0, nav_lon, nav_lat)
+    >>> jj, ii, valid = jjii_from_lon_lat(-3.5, 52.0, nav_lon, nav_lat, predict_out_of_domain=True)
+    """
     
     tmp_distmat = np.sqrt((lon_in - lon_d_in)**2 + (lat_in - lat_d_in)**2)
 
@@ -323,6 +493,31 @@ def jjii_from_lon_lat(lon_in, lat_in, lon_d_in,lat_d_in,config = 'orca12', predi
 
 
 def load_xypos_dict(Dataset_lst,configd,config_fnames_dict):
+    """
+    Load the XYPOS files (mapping from a regular lon/lat grid to model grid indices) for each dataset.
+
+    For each dataset whose config defines an 'xypos_file', all variables are
+    read, grid minimum and spacing are added, and nearest-neighbour filled
+    XPOS_NN / YPOS_NN fields are created. Other datasets get do_xypos = False.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names, e.g. ['Dataset 1', 'Dataset 2'].
+    configd : dict
+        Configuration name for each dataset number.
+    config_fnames_dict : dict
+        File names for each configuration (may contain 'xypos_file').
+
+    Returns
+    -------
+    dict
+        xypos_dict[dataset_name] holding the XYPOS variables and 'do_xypos'.
+
+    Example
+    -------
+    >>> xypos_dict = load_xypos_dict(Dataset_lst, configd, config_fnames_dict)
+    """
 
 
     #from scipy.interpolate import griddata
@@ -366,6 +561,26 @@ def load_xypos_dict(Dataset_lst,configd,config_fnames_dict):
 
 
 def load_xypos(xypos_fname):
+    """
+    Load a single XYPOS file (mapping from a regular lon/lat grid to model grid indices).
+
+    Reads all variables, adds 'lon_min', 'lat_min', 'dlon', 'dlat' and
+    nearest-neighbour filled 'XPOS_NN' / 'YPOS_NN' fields. 'do_xypos' is set True.
+
+    Parameters
+    ----------
+    xypos_fname : str
+        Path of the XYPOS netCDF file (variables LON, LAT, XPOS, YPOS).
+
+    Returns
+    -------
+    dict
+        The XYPOS fields for one dataset.
+
+    Example
+    -------
+    >>> xypos_dict = load_xypos(config_fnames_dict[config]['xypos_file'])
+    """
     #xypos_dict = {}
     #xypos_dict[tmp_datstr] =  load_xypos(config_fnames_dict[tmpconfig]['xypos_file'])
     #xypos_dict = load_xypos(xypos_fname)
@@ -454,6 +669,39 @@ def cut_down_xypos(xypos_dict, lonmin, latmin,lonmax, latmax):
 
 
 def int_ind_wgt_from_xypos(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,loni,latj):
+    """
+    Interpolation indices and weights from one grid to another, using XYPOS.
+
+    Unpacks the thinning/cut-out settings of a dataset and calls
+    int_ind_wgt_from_xypos_func.
+
+    Parameters
+    ----------
+    tmp_datstr : str
+        Dataset name, e.g. 'Dataset 2'.
+    configd : dict
+        Configuration name of each dataset (not used here).
+    xypos_dict : dict
+        XYPOS fields for each dataset (from load_xypos_dict).
+    lon_d, lat_d : dict
+        Grid longitude and latitude for each dataset number.
+    thd : dict
+        Thinning and cut-out settings for each dataset number.
+    rot_dict : dict
+        Rotated grid information (not used here).
+    loni, latj : array
+        Target longitudes and latitudes.
+
+    Returns
+    -------
+    sel_bl_jj_out, sel_bl_ii_out, NWS_wgt, sel_jj_out, sel_ii_out
+        Bilinear indices (j, i), bilinear weights, and nearest-neighbour indices (j, i).
+
+    Example
+    -------
+    >>> bl_jj, bl_ii, wgt, nn_jj, nn_ii = int_ind_wgt_from_xypos(
+    ...     'Dataset 2', configd, xypos_dict, lon_d, lat_d, thd, rot_dict, loni, latj)
+    """
     # use xypos to regrid between configs.
 
     #Numeric code of the dataset
@@ -984,6 +1232,27 @@ def ind_from_lon_lat_ext(xypos_dict,AMM,nav_lon,nav_lat,tmplon, tmplat):
 
 
 def lonlat_iijj_amm15(loni_in,latj_in):
+    """
+    Convert lon/lat to indices on the regular rotated AMM15 grid.
+
+    Note: this imports rotated_grid_from_amm15 and reduce_rotamm15_grid from an
+    external 'rotated_pole_grid' module, and calls reduce_rotamm15_grid with no
+    arguments, so it needs that module on the path.
+
+    Parameters
+    ----------
+    loni_in, latj_in : array-like
+        Longitude and latitude (degrees); may be arrays.
+
+    Returns
+    -------
+    ii, jj : int arrays
+        Rotated-grid x and y indices, clipped to the grid.
+
+    Example
+    -------
+    >>> ii, jj = lonlat_iijj_amm15(lon_array, lat_array)
+    """
     
     loni,latj  =np.ma.array(loni_in),np.ma.array(latj_in)
     from rotated_pole_grid import rotated_grid_from_amm15,reduce_rotamm15_grid #rotated_grid_to_amm15, 

@@ -33,6 +33,27 @@ SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 
 
 def Obs_set_empty_dict(Obs_fname):
+    """
+    Create the observation dictionary with empty placeholders for each observation file.
+
+    Only the date of each file is read (from JULD and JULD_REFERENCE, truncated to
+    the day); the observations themselves are loaded later, on demand, by Obs_reload_obs.
+
+    Parameters
+    ----------
+    Obs_fname : dict
+        Obs_fname['Dataset N'][obs variable] = list of observation file names.
+
+    Returns
+    -------
+    dict
+        Obs_dict['Dataset N'][obs variable]['Obs'] = list of empty dicts (one per file),
+        and ['JULD'] = numpy array of datetimes, one per file.
+
+    Example
+    -------
+    >>> Obs_dict = Obs_set_empty_dict(Obs_fname)
+    """
 
 
     Obs_dict = {}
@@ -79,6 +100,28 @@ def Obs_set_empty_dict(Obs_fname):
 
 
 def Obs_setup_Obs_vis_d(Obs_varlst):
+    """
+    Create the dictionary of default plotting options for the observations.
+
+    Holds, for each observation variable, visibility (SST_sat is hidden by default),
+    scatter symbol size and edge colour, plus line/marker styles for observation and
+    model profiles (Prof_obs_* and Prof_mod_*).
+
+    Parameters
+    ----------
+    Obs_varlst : list of str
+        Observation variables, e.g. ['ProfT', 'ProfS', 'SST_ins', 'SST_sat', 'SLA', 'ChlA'].
+
+    Returns
+    -------
+    dict
+        Obs_vis_d['visible'][ob_var], ['Scat_symsize'][ob_var], ['Scat_edgecol'][ob_var],
+        and the Prof_obs_* / Prof_mod_* style entries.
+
+    Example
+    -------
+    >>> Obs_vis_d = Obs_setup_Obs_vis_d(Obs_varlst)
+    """
     #Obs_vis_d = Obs_setup_Obs_vis_d(Obs_varlst)
 
     Obs_vis_d = {}
@@ -117,6 +160,27 @@ def Obs_setup_Obs_vis_d(Obs_varlst):
 
 
 def Obs_setup_Obs_JULD_datetime_dict(Dataset_lst,Obs_varlst,Obs_dict):
+    """
+    Extract the observation dates from Obs_dict into a dictionary by dataset and variable.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names, e.g. ['Dataset 1', 'Dataset 2'].
+    Obs_varlst : list of str
+        Observation variables.
+    Obs_dict : dict
+        Output of Obs_set_empty_dict or Obs_load_init_files_dict.
+
+    Returns
+    -------
+    dict
+        Obs_JULD_datetime_dict[dataset][ob_var] = array of datetimes (one per file).
+
+    Example
+    -------
+    >>> Obs_JULD_datetime_dict = Obs_setup_Obs_JULD_datetime_dict(Dataset_lst, Obs_varlst, Obs_dict)
+    """
     # Obs_JULD_datetime_dict = Obs_setup_Obs_vis_d(Dataset_lst,Obs_varlst,Obs_dict)
     # a dictionary of Obs datetimes, assuming midday of each day. 
     Obs_JULD_datetime_dict = {}
@@ -129,6 +193,19 @@ def Obs_setup_Obs_JULD_datetime_dict(Dataset_lst,Obs_varlst,Obs_dict):
 
 
 def obs_get_Obs_Type_load_lst():
+    """
+    Return the list of observation types that can be switched on or off.
+
+    Returns
+    -------
+    list of str
+        ['T_argo','T_ships','T_gliders','T_other','S_argo','S_ships','S_gliders',
+        'S_other','SST_ships','SST_drifter','SST_moored'].
+
+    Example
+    -------
+    >>> Obs_Type_load_lst = obs_get_Obs_Type_load_lst()
+    """
     #Obs_Type_load_lst = ['TS_argo','TS_ships','TS_gliders','TS_other','SST_ships','SST_drifter','SST_moored']
     Obs_Type_load_lst = ['T_argo','T_ships','T_gliders','T_other',
                          'S_argo','S_ships','S_gliders','S_other',
@@ -139,6 +216,31 @@ def obs_get_Obs_Type_load_lst():
 
 def Obs_load_init_files_dict(Obs_fname,Obs_Type_load_dict,
                              cur_xlim = None, cur_ylim = None):
+    """
+    Create the observation dictionary and read the date of each observation file.
+
+    Like Obs_set_empty_dict, but also accepts the observation type selection and the
+    current plot limits, so the observations can be loaded for the displayed region.
+
+    Parameters
+    ----------
+    Obs_fname : dict
+        Obs_fname['Dataset N'][obs variable] = list of observation file names.
+    Obs_Type_load_dict : dict or None
+        Which observation types to use (see process_argparse_Obs_type_hide).
+    cur_xlim, cur_ylim : sequence of float, optional
+        Current longitude / latitude plot limits.
+
+    Returns
+    -------
+    dict
+        Obs_dict['Dataset N'][obs variable]['Obs' / 'JULD'].
+
+    Example
+    -------
+    >>> Obs_dict = Obs_load_init_files_dict(Obs_fname, Obs_Type_load_dict,
+    ...                                     cur_xlim=cur_xlim, cur_ylim=cur_ylim)
+    """
     #pdb.set_trace()
     Obs_dict = {}
     for tmp_datstr in Obs_fname.keys():
@@ -208,6 +310,48 @@ def Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,
                    Obs_dict,Obs_fname,Obs_JULD_datetime_dict,Obs_vis_d,
                    Obs_varlst,Obs_reloadmeth,Obs_Type_load_dict,
                    cur_xlim = None, cur_ylim = None):
+    """
+    Load the observations relevant to the current variable and time, if not already loaded.
+
+    Chooses the observation types for var (e.g. temperature uses ProfT, SST_ins and
+    SST_sat), finds the observation file for the current time, and loads it into
+    Obs_dict with load_ops_prof_TS or load_ops_2D_xarray, honouring Obs_Type_load_dict.
+
+    Parameters
+    ----------
+    var : str
+        Model variable being plotted, e.g. 'votemper'.
+    Dataset_lst : list of str
+        Dataset names.
+    tmp_current_time : datetime
+        Current time shown.
+    ob_ti : int
+        Index of the observation file for the current time.
+    Obs_dict, Obs_fname, Obs_JULD_datetime_dict, Obs_vis_d : dict
+        Observation dictionaries created at set-up (see Obs_set_empty_dict,
+        Obs_setup_Obs_JULD_datetime_dict, Obs_setup_Obs_vis_d).
+    Obs_varlst : list of str
+        Observation variables available.
+    Obs_reloadmeth : int
+        Method controlling when observations are reloaded.
+    Obs_Type_load_dict : dict or None
+        Which observation types to use.
+    cur_xlim, cur_ylim : sequence of float, optional
+        Current plot limits.
+
+    Returns
+    -------
+    Obs_dat_dict : dict
+        Obs_dat_dict[dataset][ob_var] = loaded observations (with a 'loaded' flag).
+    Obs_var_lst_sub : list of str
+        Observation variables that apply to var.
+
+    Example
+    -------
+    >>> Obs_dat_dict, Obs_var_lst_sub = Obs_reload_obs(var, Dataset_lst, tmp_current_time, ob_ti,
+    ...     Obs_dict, Obs_fname, Obs_JULD_datetime_dict, Obs_vis_d, Obs_varlst,
+    ...     Obs_reloadmeth, Obs_Type_load_dict, cur_xlim=cur_xlim, cur_ylim=cur_ylim)
+    """
                   
     #for a given variable, what obs types to use
     if var.lower() in ['votemper','votempis','votemper_bot','votempis_bot']:
@@ -359,6 +503,40 @@ def Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,
 
 def load_ops_2D_xarray(OPSfname,vartype,stat_type_lst = None, stat_type_lst_exc = True, nlon = 1458, nlat = 1345,
                        excl_qc = False, timing_in = 1):
+    """
+    Load 2D (surface/satellite) observations from an OPS feedback file.
+
+    Used for 'SST_ins', 'SST_sat', 'SLA' and 'ChlA'. Optionally selects by station
+    type and excludes observations failing quality control.
+
+    Parameters
+    ----------
+    OPSfname : str
+        OPS observation feedback file.
+    vartype : str
+        Observation variable: 'SST_ins', 'SST_sat', 'SLA' or 'ChlA'.
+    stat_type_lst : list of int, optional
+        Station types to keep (or to drop, if stat_type_lst_exc is False).
+    stat_type_lst_exc : bool
+        If True, stat_type_lst lists the types to include.
+    nlon, nlat : int
+        Size of the model grid the observations are matched to.
+    excl_qc : bool
+        Exclude observations failing quality control.
+    timing_in : int
+        Timing/diagnostic option.
+
+    Returns
+    -------
+    dict
+        Observation fields, e.g. 'LONGITUDE', 'LATITUDE', 'OBS', 'MOD_HX',
+        'STATION_TYPE' and 'JULD_datetime'.
+
+    Example
+    -------
+    >>> Obs = load_ops_2D_xarray(OPSfname, 'SST_ins', excl_qc=True,
+    ...                          stat_type_lst=[50, 53, 55])
+    """
 
     #excl_qc = False
     #vartype = ['SST_ins','SST_sat','SLA','ChlA']
@@ -1071,6 +1249,28 @@ def load_ops_prof_TS(OPSfname, TS_str_in,stat_type_lst = None,stat_type_lst_exc 
 
 
 def obs_reset_sel(Dataset_lst, Fill = True): #,reset_datstr = None):
+    """
+    Create empty dictionaries describing the currently selected observation, one entry per dataset.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names.
+    Fill : bool
+        Not used.
+
+    Returns
+    -------
+    tuple of dict
+        obs_z_sel, obs_obs_sel, obs_mod_sel, obs_lon_sel, obs_lat_sel (masked arrays),
+        obs_stat_id_sel (''), obs_stat_type_sel (None), obs_stat_time_sel ('') and
+        obs_load_sel (False), each keyed by dataset name.
+
+    Example
+    -------
+    >>> (obs_z_sel, obs_obs_sel, obs_mod_sel, obs_lon_sel, obs_lat_sel, obs_stat_id_sel,
+    ...  obs_stat_type_sel, obs_stat_time_sel, obs_load_sel) = obs_reset_sel(Dataset_lst)
+    """
 
 
     obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel = {},{},{},{},{}
@@ -1095,6 +1295,39 @@ def obs_reset_sel(Dataset_lst, Fill = True): #,reset_datstr = None):
 
 
 def obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat):
+    """
+    Find the observation nearest to a clicked location, for each dataset.
+
+    For each observation variable and dataset, picks the observation closest to
+    (obs_lon, obs_lat), then keeps the closest variable per dataset, returning its
+    depth, observed and model values, position, station id, type and time.
+
+    Parameters
+    ----------
+    secdataset_proc : str
+        Name of the secondary dataset being processed.
+    Dataset_lst : list of str
+        Dataset names.
+    Obs_var_lst_sub : list of str
+        Observation variables to search (from Obs_reload_obs).
+    Obs_dat_dict : dict
+        Loaded observations (from Obs_reload_obs).
+    obs_lon, obs_lat : float
+        Location of the click.
+
+    Returns
+    -------
+    tuple of dict
+        obs_z_sel, obs_obs_sel, obs_mod_sel, obs_lon_sel, obs_lat_sel, obs_stat_id_sel,
+        obs_stat_type_sel, obs_stat_time_sel, obs_load_sel, keyed by dataset name
+        (same layout as obs_reset_sel).
+
+    Example
+    -------
+    >>> (obs_z_sel, obs_obs_sel, obs_mod_sel, obs_lon_sel, obs_lat_sel, obs_stat_id_sel,
+    ...  obs_stat_type_sel, obs_stat_time_sel, obs_load_sel) = obs_load_selected_point(
+    ...     secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
+    """
      
     (tmpobs_z_sel,tmpobs_obs_sel,tmpobs_mod_sel,tmpobs_lon_sel,tmpobs_lat_sel,
         tmpobs_stat_id_sel,tmpobs_stat_type_sel,tmpobs_stat_time_sel,tmpobs_load_sel) = obs_reset_sel(Dataset_lst, Fill = False)

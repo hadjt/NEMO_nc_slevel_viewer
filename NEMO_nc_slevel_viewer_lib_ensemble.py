@@ -33,6 +33,35 @@ SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 
 
 def calc_ens_stat_3d(ns_slice_dat, ew_slice_dat,hov_dat,ns_slice_dict,ew_slice_dict,hov_dat_dict,ts_dat_dict, Ens_stat,Dataset_lst):
+    """
+    Ensemble statistic of the N-S slice, E-W slice and Hovmoller data (3D variables).
+
+    The per-dataset arrays are stacked in the order of Dataset_lst and reduced
+    along the dataset axis. The time series is always returned as
+    [mean - 2*std, mean, mean + 2*std] across the datasets.
+
+    Parameters
+    ----------
+    ns_slice_dat, ew_slice_dat, hov_dat : np.ma.MaskedArray
+        Current (single dataset) slices and Hovmoller data; returned
+        unchanged when Ens_stat is None.
+    ns_slice_dict, ew_slice_dict, hov_dat_dict, ts_dat_dict : dict
+        Data arrays keyed by dataset name (entries of Dataset_lst).
+    Ens_stat : str or None
+        None, 'EnsMean', 'EnsVar', 'EnsStd' or 'EnsCnt' (count of unmasked values).
+    Dataset_lst : list of str
+        Dataset names to include in the ensemble.
+
+    Returns
+    -------
+    ens_ns_slice_dat, ens_ew_slice_dat, ens_hov_dat, ens_ts_dat : np.ma.MaskedArray
+
+    Example
+    -------
+    >>> ns_slice_dat, ew_slice_dat, hov_dat, ens_ts_dat = calc_ens_stat_3d(
+    ...     ns_slice_dat, ew_slice_dat, hov_dat, ns_slice_dict, ew_slice_dict,
+    ...     hov_dat_dict, ts_dat_dict, 'EnsMean', Dataset_lst)
+    """
 
     #pdb.set_trace()
     if Ens_stat is None:
@@ -67,6 +96,31 @@ def calc_ens_stat_3d(ns_slice_dat, ew_slice_dat,hov_dat,ns_slice_dict,ew_slice_d
 
 
 def calc_ens_stat_2d(ns_slice_dict,ew_slice_dict,ts_dat_dict, Ens_stat,Dataset_lst):
+    """
+    Ensemble spread of the N-S slice, E-W slice and time series (2D variables).
+
+    Each output is stacked as [mean - 2*std, mean, mean + 2*std] across the
+    datasets in Dataset_lst. Ens_stat is accepted but not used.
+
+    Parameters
+    ----------
+    ns_slice_dict, ew_slice_dict, ts_dat_dict : dict
+        Data arrays keyed by dataset name.
+    Ens_stat : str
+        Ensemble statistic name (unused).
+    Dataset_lst : list of str
+        Dataset names to include in the ensemble.
+
+    Returns
+    -------
+    ens_ns_slice_dat, ens_ew_slice_dat, ens_ts_dat : np.ma.MaskedArray
+        Each with a leading axis of length 3 (lower, mean, upper).
+
+    Example
+    -------
+    >>> ens_ns_slice_dat, ens_ew_slice_dat, ens_ts_dat = calc_ens_stat_2d(
+    ...     ns_slice_dict, ew_slice_dict, ts_dat_dict, 'EnsMean', Dataset_lst)
+    """
 
 
 
@@ -92,6 +146,27 @@ def calc_ens_stat_2d(ns_slice_dict,ew_slice_dict,ts_dat_dict, Ens_stat,Dataset_l
 
 
 def calc_ens_stat_map(map_dat_dict, Ens_stat,Dataset_lst):
+    """
+    Ensemble statistic of the map data across datasets.
+
+    Parameters
+    ----------
+    map_dat_dict : dict
+        Map arrays keyed by dataset name.
+    Ens_stat : str
+        'EnsMean', 'EnsVar', 'EnsStd' or 'EnsCnt' (count of unmasked values).
+        Any other value leaves the result undefined (an error is raised).
+    Dataset_lst : list of str
+        Dataset names to include in the ensemble.
+
+    Returns
+    -------
+    map_dat : np.ma.MaskedArray
+
+    Example
+    -------
+    >>> map_dat = calc_ens_stat_map(map_dat_dict, 'EnsStd', Dataset_lst)
+    """
 
     if Ens_stat == 'EnsMean':
         map_dat = np.ma.array([map_dat_dict[tmpdatstr] for tmpdatstr in Dataset_lst ]).mean(axis = 0)

@@ -38,6 +38,28 @@ except ImportError:
 
 
 def load_nc_dims(tmp_data):
+    """
+    Identify the names of the x, y, depth and time dimensions in an open dataset.
+
+    The dimension names are matched against lists of commonly used names (e.g.
+    'x', 'ni', 'x_grid_T' for x; 'deptht', 'z', 'nav_lev' for depth;
+    'time_counter', 'time', 't' for time). Defaults are 'x', 'y', 'deptht' and
+    'time_counter' if none match.
+
+    Parameters
+    ----------
+    tmp_data : xarray.Dataset
+        Dataset whose dimensions are examined.
+
+    Returns
+    -------
+    x_dim, y_dim, z_dim, t_dim : str
+        Names of the x, y, depth and time dimensions.
+
+    Example
+    -------
+    >>> x_dim, y_dim, z_dim, t_dim = load_nc_dims(xarr_dict['Dataset 1']['T'][0])
+    """
     # Find out the name of the lat, lon, depth and time dimension.
     # If a new model is used with a different dimension, you may need to add it here
 
@@ -111,6 +133,33 @@ def load_nc_dims(tmp_data):
 
 
 def load_nc_var_name_list(tmp_data,x_dim, y_dim, z_dim,t_dim,tide_harm_d=None):
+    """
+    List the 4D (time, depth, y, x) and 3D (time, y, x) variables in an open dataset.
+
+    Parameters
+    ----------
+    tmp_data : xarray.Dataset
+        Dataset to examine.
+    x_dim, y_dim, z_dim, t_dim : str
+        Dimension names (see load_nc_dims).
+    tide_harm_d : dict, optional
+        Tidal harmonic options (see process_argparse_tide_harm_dict); if tidal
+        harmonics are requested, extra variables are added.
+
+    Returns
+    -------
+    var_4d_mat, var_3d_mat, var_mat : numpy.ndarray
+        Names of the 4D variables, 3D variables and all of them.
+    nvar4d, nvar3d, nvar : int
+        Number of variables in each.
+    var_dim : dict
+        {variable name: number of dimensions (3 or 4)}.
+
+    Example
+    -------
+    >>> var_4d_mat, var_3d_mat, var_mat, nvar4d, nvar3d, nvar, var_dim = load_nc_var_name_list(
+    ...     tmp_data, x_dim, y_dim, z_dim, t_dim)
+    """
 
 
     do_addtimedim = False
@@ -185,6 +234,29 @@ def load_nc_var_name_list(tmp_data,x_dim, y_dim, z_dim,t_dim,tide_harm_d=None):
 
 
 def load_nc_var_name_list_WW3(tmp_data,sp_dim,t_dim):
+    """
+    List the variables in a WAVEWATCH III dataset, which has dimensions (time, spatial point).
+
+    Parameters
+    ----------
+    tmp_data : xarray.Dataset
+        WW3 dataset.
+    sp_dim, t_dim : str
+        Names of the spatial point and time dimensions.
+
+    Returns
+    -------
+    var_mat : numpy.ndarray
+        Names of the variables with dimensions (t_dim, sp_dim).
+    nvar : int
+        Number of variables.
+    var_dim : dict
+        {variable name: 3}, so they are treated as 3D (time, y, x) variables.
+
+    Example
+    -------
+    >>> var_mat, nvar, var_dim = load_nc_var_name_list_WW3(tmp_data, sp_dim, t_dim)
+    """
 
     # what are the4d variable names, and how many are there?
     #var_4d_mat = np.array([ss for ss in tmp_data.variables.keys() if len(tmp_data.variables[ss].dims) == 4])
@@ -207,6 +279,24 @@ def load_nc_var_name_list_WW3(tmp_data,sp_dim,t_dim):
 
 
 def load_nn_amm15_amm7_wgt(tmpfname_out_amm15_amm7):
+    """
+    Load nearest neighbour weights for regridding from the AMM15 to the AMM7 grid.
+
+    Parameters
+    ----------
+    tmpfname_out_amm15_amm7 : str
+        netCDF file containing amm15_amm7_ii, _jj, _dd and _am.
+
+    Returns
+    -------
+    dict
+        Keys 'amm15_amm7_ii', 'amm15_amm7_jj', 'amm15_amm7_dd', 'amm15_amm7_am'
+        (indices, distances and mask for the nearest neighbours).
+
+    Example
+    -------
+    >>> amm15_amm7_dict = load_nn_amm15_amm7_wgt('amm15_amm7_weights.nc')
+    """
     
     amm15_amm7_dict = {}
     rootgrp = Dataset(tmpfname_out_amm15_amm7, 'r')
@@ -220,6 +310,24 @@ def load_nn_amm15_amm7_wgt(tmpfname_out_amm15_amm7):
 
 
 def load_nn_amm7_amm15_wgt(tmpfname_out_amm7_amm15):
+    """
+    Load nearest neighbour weights for regridding from the AMM7 to the AMM15 grid.
+
+    Parameters
+    ----------
+    tmpfname_out_amm7_amm15 : str
+        netCDF file containing amm7_amm15_ii, _jj, _dd and _am.
+
+    Returns
+    -------
+    dict
+        Keys 'amm7_amm15_ii', 'amm7_amm15_jj', 'amm7_amm15_dd', 'amm7_amm15_am'
+        (indices, distances and mask for the nearest neighbours).
+
+    Example
+    -------
+    >>> amm7_amm15_dict = load_nn_amm7_amm15_wgt('amm7_amm15_weights.nc')
+    """
     
     amm7_amm15_dict = {}
     rootgrp = Dataset(tmpfname_out_amm7_amm15, 'r')
@@ -240,6 +348,62 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         do_all_WW3 = False,
         define_time_dict = None,
         tide_harm_d = None):
+    """
+    Open the input files with xarray and catalogue their variables, dimensions and times.
+
+    For every dataset and grid in fname_dict the files are opened (appended to
+    xarr_dict), the dimension names and variables are identified, and the
+    dictionaries describing them are built. WAVEWATCH III files are handled
+    separately. Variable names can be renamed, dimensions forced, and times
+    defined by the user.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names.
+    fname_dict : dict
+        File names, fname_dict['Dataset N'][grid] (see process_argparse_fname_dict).
+    xarr_dict : dict
+        Empty xarray lists, xarr_dict['Dataset N'][grid] (see create_xarr_dict);
+        filled in place.
+    nldi, ldi_ind_mat, ld_lab_mat, ld_nctvar
+        Options for loading the files in a given way (index/label of the
+        variables and the time variable to use).
+    force_dim_d : dict, optional
+        Forced dimension names (see process_argparse_forced_dim).
+    xarr_rename_master_dict : dict, optional
+        Variable renaming (see process_argparse_rename_var).
+    gr_1st : str
+        Grid of the first dataset, default 'T'.
+    do_addtimedim : bool, optional
+        Add a time dimension to files lacking one.
+    do_all_WW3 : bool
+        If True, include all WW3 variables rather than a standard subset.
+    define_time_dict : dict, optional
+        User defined times (see process_argparse_define_time).
+    tide_harm_d : dict, optional
+        Tidal harmonic options (see process_argparse_tide_harm_dict).
+
+    Returns
+    -------
+    var_d : dict
+        Variable names per dataset number and grid.
+    var_dim : dict
+        {variable: number of dimensions}.
+    var_grid : dict
+        var_grid['Dataset N'][variable] = list of grids containing it.
+    ncvar_d, ncdim_d : dict
+        netCDF variable names and dimension names per dataset and grid.
+    time_d : dict
+        Time information per dataset and grid.
+
+    Example
+    -------
+    >>> var_d, var_dim, var_grid, ncvar_d, ncdim_d, time_d = connect_to_files_with_xarray(
+    ...     Dataset_lst, fname_dict, xarr_dict, nldi, ldi_ind_mat, ld_lab_mat, ld_nctvar,
+    ...     force_dim_d=force_dim_d, xarr_rename_master_dict=xarr_rename_master_dict,
+    ...     gr_1st=gr_1st, define_time_dict=define_time_dict, tide_harm_d=tide_harm_d)
+    """
     # connect to files with xarray, and create dictionaries with vars, dims, grids, time etc. 
 
     do_addtimedim = True
@@ -743,6 +907,26 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
 
 
 def remove_extra_end_file_dict(fname_dict):
+    """
+    Make every dataset have the same number of files per grid, by dropping extra files at the end.
+
+    If the numbers differ, a message is printed and the debugger is entered
+    (press c to continue).
+
+    Parameters
+    ----------
+    fname_dict : dict
+        fname_dict['Dataset N'][grid] = list of file names.
+
+    Returns
+    -------
+    dict
+        The same dictionary, with file lists cut to the shortest length.
+
+    Example
+    -------
+    >>> fname_dict = remove_extra_end_file_dict(fname_dict)
+    """
     # For a given grid, if some datasets have more files than others, 
     # remove the additional end files from the longer dataset.
     # Often the operational system has only run AMM7 before AMM15, 
@@ -767,6 +951,26 @@ def remove_extra_end_file_dict(fname_dict):
 
 
 def trim_file_dict(fname_dict,thd):
+    """
+    Thin the file lists for each dataset, using the file start, stop and step in thd.
+
+    Parameters
+    ----------
+    fname_dict : dict
+        fname_dict['Dataset N'][grid] = list of file names.
+    thd : dict
+        Thinning options (see create_empty_thd); uses 'f0', 'f1' and 'df' for each
+        dataset number.
+
+    Returns
+    -------
+    dict
+        fname_dict with each list sliced as [f0:f1:df].
+
+    Example
+    -------
+    >>> fname_dict = trim_file_dict(fname_dict, thd)
+    """
     #pdb.set_trace()
     for tmp_datstr in fname_dict.keys():
         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
@@ -777,6 +981,32 @@ def trim_file_dict(fname_dict,thd):
 
 
 def create_col_lst(nDataset,tmpdataset_oper_lst):
+    """
+    Create the colours and line styles used to plot each dataset, and each dataset difference.
+
+    More colours are added from the matplotlib CSS4 and XKCD colour lists if there
+    are more datasets than the default colours.
+
+    Parameters
+    ----------
+    nDataset : int
+        Number of datasets.
+    tmpdataset_oper_lst : list
+        Difference methods in use (e.g. dataset_diff_oper_dict['oper_lst']); only its length is used.
+
+    Returns
+    -------
+    Dataset_col : list
+        Colour for each dataset.
+    Dataset_col_diff : list
+        Colours for the differences between datasets.
+    linestyle_str : list
+        Matplotlib line styles.
+
+    Example
+    -------
+    >>> Dataset_col, Dataset_col_diff, linestyle_str = create_col_lst(nDataset, dataset_diff_oper_dict['oper_lst'])
+    """
     #create a set of lists of standard colours, colours for differences, and linestyles.
     
 
@@ -803,6 +1033,23 @@ def create_col_lst(nDataset,tmpdataset_oper_lst):
 
 
 def create_xarr_dict(fname_dict):
+    """
+    Create an empty dictionary matching fname_dict, to be filled with xarray datasets.
+
+    Parameters
+    ----------
+    fname_dict : dict
+        fname_dict['Dataset N'][grid] = list of file names.
+
+    Returns
+    -------
+    dict
+        xarr_dict['Dataset N'][grid] = [] (filled by connect_to_files_with_xarray).
+
+    Example
+    -------
+    >>> xarr_dict = create_xarr_dict(fname_dict)
+    """
     #create an empty dictionary with correct datasets and grids
 
    
@@ -816,6 +1063,25 @@ def create_xarr_dict(fname_dict):
 
 
 def create_Dataset_lst(fname_dict):
+    """
+    Return the list of dataset names and how many there are.
+
+    Parameters
+    ----------
+    fname_dict : dict
+        fname_dict['Dataset N'][grid] = list of file names.
+
+    Returns
+    -------
+    Dataset_lst : list of str
+        e.g. ['Dataset 1', 'Dataset 2'].
+    nDataset : int
+        Number of datasets.
+
+    Example
+    -------
+    >>> Dataset_lst, nDataset = create_Dataset_lst(fname_dict)
+    """
 
 
     Dataset_lst = []
@@ -829,6 +1095,42 @@ def create_Dataset_lst(fname_dict):
 
 
 def load_grid_dict(Dataset_lst, rootgrp_gdept_dict, thd, nce1t,nce2t,nce3t,configd, config_fnames_dict, cutout_d, do_mask_dict):
+    """
+    Load the grid metrics (e1t, e2t, e3t, gdept and optionally tmask) for each dataset from its mesh file.
+
+    The fields are thinned according to thd, or cut out according to cutout_d.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names.
+    rootgrp_gdept_dict : dict
+        Open mesh files per dataset (see create_rootgrp_gdept_dict).
+    thd : dict
+        Thinning options (see create_empty_thd).
+    nce1t, nce2t, nce3t : str
+        Variable names of the grid scale factors (see create_gdept_ncvarnames).
+    configd : dict
+        Configuration per dataset number.
+    config_fnames_dict : dict
+        Configuration file settings (see create_config_fnames_dict); gives the depth variable name.
+    cutout_d : dict
+        Cut-out options per dataset number ('do_cutout', 'cutxind', 'cutyind').
+    do_mask_dict : dict
+        {dataset: bool}, whether to also load tmask.
+
+    Returns
+    -------
+    grid_dict : dict
+        grid_dict['Dataset N'] with keys 'e1t', 'e2t', 'e3t', 'gdept' and 'tmask'.
+    nz : int
+        Number of depth levels.
+
+    Example
+    -------
+    >>> grid_dict, nz = load_grid_dict(Dataset_lst, rootgrp_gdept_dict, thd, nce1t, nce2t, nce3t,
+    ...                                configd, config_fnames_dict, cutout_d, do_mask_dict)
+    """
     grid_dict = {}
     for tmp_datstr in Dataset_lst:
         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
@@ -868,6 +1170,30 @@ def load_grid_dict(Dataset_lst, rootgrp_gdept_dict, thd, nce1t,nce2t,nce3t,confi
 
 
 def create_config_fnames_dict(configd,Dataset_lst,script_dir):
+    """
+    Read the configuration file for each dataset's configuration (e.g. AMM15, ORCA025).
+
+    Reads script_dir + 'NEMO_nc_slevel_viewer_config_<CONFIG>.csv', whose rows are
+    key,value pairs (e.g. 'mesh_file', plus optional variable names such as 'ncgdept').
+
+    Parameters
+    ----------
+    configd : dict
+        Configuration per dataset number (see process_argparse_configd).
+    Dataset_lst : list of str
+        Dataset names.
+    script_dir : str
+        Directory (with trailing '/') containing the config csv files.
+
+    Returns
+    -------
+    dict
+        config_fnames_dict[configuration][key] = value.
+
+    Example
+    -------
+    >>> config_fnames_dict = create_config_fnames_dict(configd, Dataset_lst, script_dir)
+    """
     
     # create a dictionary with all the config info in it
 
@@ -888,6 +1214,29 @@ def create_config_fnames_dict(configd,Dataset_lst,script_dir):
 
 
 def create_rootgrp_gdept_dict(config_fnames_dict,Dataset_lst,configd,use_xarray_gdept = False):
+    """
+    Open the mesh (grid) file for each dataset.
+
+    Parameters
+    ----------
+    config_fnames_dict : dict
+        Configuration settings; must contain 'mesh_file' (see create_config_fnames_dict).
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+    use_xarray_gdept : bool
+        Open with xarray rather than netCDF4.
+
+    Returns
+    -------
+    dict
+        {dataset name: open netCDF4.Dataset (or xarray.Dataset)}.
+
+    Example
+    -------
+    >>> rootgrp_gdept_dict = create_rootgrp_gdept_dict(config_fnames_dict, Dataset_lst, configd)
+    """
     # create dictionary with mesh files handles
 
     #rootgrp_gdept = None
@@ -905,6 +1254,28 @@ def create_rootgrp_gdept_dict(config_fnames_dict,Dataset_lst,configd,use_xarray_
 
 
 def create_gdept_ncvarnames(config_fnames_dict,configd):
+    """
+    Return the names of the mesh file variables for depth, scale factors and coordinates.
+
+    Defaults are gdept_0, e1t, e2t, e3t_0, glamt and gphit, which can be
+    overridden by the configuration file of the first dataset.
+
+    Parameters
+    ----------
+    config_fnames_dict : dict
+        Configuration settings (see create_config_fnames_dict).
+    configd : dict
+        Configuration per dataset number; dataset 1 is used.
+
+    Returns
+    -------
+    ncgdept, nce1t, nce2t, nce3t, ncglamt, ncgphit : str
+        Variable names.
+
+    Example
+    -------
+    >>> ncgdept, nce1t, nce2t, nce3t, ncglamt, ncgphit = create_gdept_ncvarnames(config_fnames_dict, configd)
+    """
     #set ncvariable names for mesh files from info in config file, via config_fnames_dict
     ncgdept = 'gdept_0'
     nce1t = 'e1t'
@@ -924,6 +1295,36 @@ def create_gdept_ncvarnames(config_fnames_dict,configd):
 
 
 def create_ncvar_lon_lat_time_dict(ncvar_d,gr_1st = None,check_var_name_present = True):
+    """
+    Identify the longitude, latitude and time variable names used in each dataset and grid.
+
+    Names are matched (ignoring case) against common choices, e.g. nav_lon, lon,
+    longitude, TLON; nav_lat, lat, latitude, TLAT; time_counter, time, t, time_instant.
+
+    Parameters
+    ----------
+    ncvar_d : dict
+        netCDF variable names per dataset and grid (from connect_to_files_with_xarray).
+    gr_1st : str, optional
+        Grid of the first dataset.
+    check_var_name_present : bool
+        Check that the names were found.
+
+    Returns
+    -------
+    nav_lon_varname_dict, nav_lat_varname_dict : dict
+        Longitude / latitude variable name per dataset.
+    time_varname_dict : dict
+        time_varname_dict['Dataset N'][grid] = time variable name.
+    nav_lon_var_mat, nav_lat_var_mat, time_varname_mat : list of str
+        The candidate names that were searched.
+
+    Example
+    -------
+    >>> (nav_lon_varname_dict, nav_lat_varname_dict, time_varname_dict, nav_lon_var_mat,
+    ...  nav_lat_var_mat, time_varname_mat) = create_ncvar_lon_lat_time_dict(
+    ...     ncvar_d, gr_1st=gr_1st, check_var_name_present=check_var_name_present)
+    """
 
     #do_addtimedim = True
 
@@ -1029,6 +1430,46 @@ def create_ncvar_lon_lat_time_dict(ncvar_d,gr_1st = None,check_var_name_present 
 
 
 def create_lon_lat_dict(Dataset_lst,configd,thd,rootgrp_gdept_dict,xarr_dict,ncglamt,ncgphit,nav_lon_varname_dict,nav_lat_varname_dict,ncdim_d,cutout_d,gr_1st = 'T'):
+    """
+    Create the 2D longitude and latitude arrays for each dataset, thinned or cut out as requested.
+
+    Coordinates come from the mesh file for ORCA configurations (with longitudes
+    made continuous), or from the data files otherwise. AMM15 is also converted from its
+    rotated grid and the original is kept under the key 'amm15'.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+    thd : dict
+        Thinning options (see create_empty_thd).
+    rootgrp_gdept_dict : dict
+        Open mesh files per dataset.
+    xarr_dict : dict
+        xarray datasets per dataset and grid.
+    ncglamt, ncgphit : str
+        Mesh file longitude / latitude variable names (see create_gdept_ncvarnames).
+    nav_lon_varname_dict, nav_lat_varname_dict : dict
+        Coordinate variable names in the data files.
+    ncdim_d : dict
+        Dimension names per dataset and grid.
+    cutout_d : dict
+        Cut-out options per dataset number.
+    gr_1st : str
+        Grid of the first dataset.
+
+    Returns
+    -------
+    lon_d, lat_d : dict
+        2D longitude / latitude arrays keyed by dataset number (and 'amm15').
+
+    Example
+    -------
+    >>> lon_d, lat_d = create_lon_lat_dict(Dataset_lst, configd, thd, rootgrp_gdept_dict, xarr_dict,
+    ...     ncglamt, ncgphit, nav_lon_varname_dict, nav_lat_varname_dict, ncdim_d, cutout_d, gr_1st=gr_1st)
+    """
 
     
     lon_d,lat_d = {},{}
@@ -1186,6 +1627,30 @@ def create_lon_lat_dict(Dataset_lst,configd,thd,rootgrp_gdept_dict,xarr_dict,ncg
 
 
 def resample_xarray(xarr_dict,resample_freq,time_varname_dict):
+    """
+    Resample every xarray dataset in time, using the mean over each period.
+
+    Only coded for time variables named 'time_counter' or 'time'; otherwise the
+    debugger is entered.
+
+    Parameters
+    ----------
+    xarr_dict : dict
+        xarr_dict['Dataset N'][grid] = list of xarray datasets.
+    resample_freq : str
+        Pandas frequency, e.g. '1D', '1M', '3M' or '1Y'. D, M, Q and Y are expected.
+    time_varname_dict : dict
+        time_varname_dict['Dataset N'][grid] = time variable name.
+
+    Returns
+    -------
+    dict
+        xarr_dict, with each dataset resampled.
+
+    Example
+    -------
+    >>> xarr_dict = resample_xarray(xarr_dict, '1M', time_varname_dict)
+    """
     #e.g. resample_freq = '1m', '5d', requires "DatetimeIndex, TimedeltaIndex or PeriodIndex," , doesn't work with dummy dates (i.e. increments)
     #xarr_dict['Dataset 1']['T'][0] = xarr_dict['Dataset 1']['T'][0].resample(time_counter = '1m').mean()
 

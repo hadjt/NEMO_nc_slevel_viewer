@@ -35,6 +35,45 @@ SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 def field_gradient_2d(tmpdat_in,e1t_in,e2t_in,
                       do_mask = False,curr_griddict= None,
                       meth_2d=0,meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False):
+    """
+    Horizontal gradient of a 2D field, in units per km.
+
+    Cell widths (e1t, e2t) are cumulatively summed to give distances, and
+    the gradient magnitude (or one component) is calculated by finite differences.
+    Invalid cell sizes (<0 or >1e6 m) are set to zero.
+
+    Parameters
+    ----------
+    tmpdat_in : 2D array
+        Field to differentiate.
+    e1t_in, e2t_in : 2D array
+        Grid cell widths in the x and y directions (m).
+    do_mask : bool
+        If True, mask land points using curr_griddict['tmask'][0].
+    curr_griddict : dict
+        Grid dictionary containing 'tmask' (needed if do_mask).
+    meth_2d : int
+        0 = gradient magnitude, 1 = d/dx, 2 = d/dy.
+    meth : int
+        0 = centred difference, 1 = forward difference.
+    abs_pre, abs_post : bool
+        Take the absolute value of the data before / the result after differentiating.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        If True, return the raw difference without dividing by distance.
+
+    Returns
+    -------
+    np.ma.MaskedArray
+        2D gradient field, masked where the gradient could not be calculated (edges).
+
+    Example
+    -------
+    >>> grad = field_gradient_2d(map_dat, thd[1]['dx']*grid_dict['Dataset 1']['e1t'],
+    ...                          thd[1]['dx']*grid_dict['Dataset 1']['e2t'],
+    ...                          do_mask=True, curr_griddict=grid_dict['Dataset 1'])
+    """
 
     # Copy inputs, so can't affect originals.
     e1t = e1t_in.copy()
@@ -120,6 +159,28 @@ def field_gradient_2d(tmpdat_in,e1t_in,e2t_in,
 
 
 def interp1dmat_wgt(indata, wgt_tuple):
+    """
+    Interpolate 3D or 4D data to a fixed depth, using precomputed weights.
+
+    Parameters
+    ----------
+    indata : np.ma.MaskedArray
+        Data with shape (nz, ny, nx), or (nt, nz, ny, nx).
+    wgt_tuple : tuple
+        Output of interp1dmat_create_weight:
+        (ind1, ind2, wgt1, wgt2, xind_mat, yind_mat, wgt_mask).
+
+    Returns
+    -------
+    np.ma.MaskedArray
+        Data at the requested depth, shape (ny, nx) or (nt, ny, nx),
+        masked where wgt_mask is True.
+
+    Example
+    -------
+    >>> wgt_tuple = interp1dmat_create_weight(gdept, 100.)
+    >>> data_100m = interp1dmat_wgt(data_3d, wgt_tuple)
+    """
     # ind1, ind2, wgt1, wgt2, xind_mat,yind_mat, wgt_mask = interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False)
     # outdata = interp1dmat_wgt(indata, ind1, ind2, wgt1, wgt2, xind_mat,yind_mat, wgt_mask)
     # wgt_tuple = interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False)
@@ -140,6 +201,35 @@ def interp1dmat_wgt(indata, wgt_tuple):
 
 
 def interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False):
+    """
+    Create indices and linear weights to interpolate a 3D field to depth z_lev.
+
+    For each water column, the two model levels either side of z_lev are found,
+    along with their linear interpolation weights. Points where z_lev is outside
+    the column's depth range (or the column is shallower than 1 m thick) are
+    flagged in wgt_mask. For z_lev == 0 the surface level is used.
+
+    Parameters
+    ----------
+    gdept : 3D array
+        Depth of each grid box (nz, ny, nx), masked array (or xarray data
+        if use_xarray_gdept is True).
+    z_lev : float
+        Target depth (m).
+    use_xarray_gdept : bool
+        Set True if gdept is an xarray object.
+
+    Returns
+    -------
+    tuple
+        (ind1, ind2, wgt1, wgt2, xind_mat, yind_mat, wgt_mask), for use
+        with interp1dmat_wgt.
+
+    Example
+    -------
+    >>> wgt_tuple = interp1dmat_create_weight(grid_dict['Dataset 1']['gdept'], 50.)
+    >>> data_50m = interp1dmat_wgt(data_3d, wgt_tuple)
+    """
     # ind1, ind2, wgt1, wgt2, xind_mat,yind_mat, wgt_mask = interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False)
 
     import socket
@@ -245,6 +335,14 @@ def interp1dmat_create_weight(gdept,z_lev,use_xarray_gdept = False):
 
 
 def ismask(tmpvar):
+    """
+    Return True if the input is a numpy masked array.
+
+    Example
+    -------
+    >>> ismask(np.ma.array([1, 2], mask=[0, 1]))
+    True
+    """
 
     ismask_out = False
     if isinstance(tmpvar,np.ma.core.MaskedArray):
@@ -254,6 +352,23 @@ def ismask(tmpvar):
 
 
 def nearbed_int_index_val(tmp3dmasknbivar):
+    """
+    Extract the near-bed value of a 3D masked variable (deepest unmasked level).
+
+    Parameters
+    ----------
+    tmp3dmasknbivar : np.ma.MaskedArray
+        3D data (nz, ny, nx), masked below the sea bed.
+
+    Returns
+    -------
+    np.ma.MaskedArray
+        2D (ny, nx) near-bed values, invalid values masked.
+
+    Example
+    -------
+    >>> nb_data = nearbed_int_index_val(data_3d)
+    """
     nbzindint,nbiindint,nbijndint,tmask = nearbed_int_index_func(tmp3dmasknbivar)
 
     tmp_nb_mat = nearbed_int_use_index_val(tmp3dmasknbivar,nbzindint,nbiindint,nbijndint,tmask)
@@ -262,6 +377,28 @@ def nearbed_int_index_val(tmp3dmasknbivar):
 
 
 def nearbed_int_use_index_val(tmp3dmasknbivar,nbzindint,nbiindint,nbijndint,tmask):
+    """
+    Extract near-bed values of a 3D variable using precomputed indices.
+
+    Parameters
+    ----------
+    tmp3dmasknbivar : np.ma.MaskedArray
+        3D data (nz, ny, nx).
+    nbzindint, nbiindint, nbijndint : 2D int arrays
+        Near-bed level, and the two horizontal indices, from nearbed_int_index_func.
+    tmask : array
+        Mask (not used in the calculation).
+
+    Returns
+    -------
+    np.ma.MaskedArray
+        2D near-bed values, with invalid values masked.
+
+    Example
+    -------
+    >>> nbz, nbi, nbj, tmask = nearbed_int_index_func(data_3d)
+    >>> nb_data = nearbed_int_use_index_val(data_3d, nbz, nbi, nbj, tmask)
+    """
     
     tmp_nb_mat = np.ma.masked_invalid(tmp3dmasknbivar[nbzindint,nbiindint,nbijndint])
     
@@ -269,6 +406,27 @@ def nearbed_int_use_index_val(tmp3dmasknbivar,nbzindint,nbiindint,nbijndint,tmas
 
 
 def nearbed_int_index_func(tmp3dmasknbivar):
+    """
+    Find integer indices of the near-bed (deepest unmasked) grid box in each column.
+
+    Parameters
+    ----------
+    tmp3dmasknbivar : np.ma.MaskedArray
+        3D data (nz, ny, nx), masked below the sea bed.
+
+    Returns
+    -------
+    nbzindint, nbiindint, nbijndint : 2D int arrays
+        Vertical index of the near-bed box, and the horizontal index arrays
+        for use in fancy indexing.
+    tmask : array
+        Mask of the input data.
+
+    Example
+    -------
+    >>> nbz, nbi, nbj, tmask = nearbed_int_index_func(data_3d)
+    >>> nb_data = data_3d[nbz, nbi, nbj]
+    """
 
     tmask = tmp3dmasknbivar.mask
 
@@ -286,6 +444,29 @@ def nearbed_int_index_func(tmp3dmasknbivar):
 
 
 def nearbed_index_func(tmp_var):
+    """
+    Create a boolean 3D mask that is False only at the near-bed grid box of each column.
+
+    If the input is not a masked array, zeros are treated as land.
+
+    Parameters
+    ----------
+    tmp_var : array or np.ma.MaskedArray
+        3D data (nz, ny, nx).
+
+    Returns
+    -------
+    nbind : 3D bool array
+        True everywhere except the near-bed grid box (i.e. True where data
+        should be masked to leave only near-bed values).
+    tmask : 3D bool array
+        Land/below-bed mask of the input.
+
+    Example
+    -------
+    >>> nbind, tmask = nearbed_index_func(data_3d)
+    >>> nb_data = np.ma.array(data_3d, mask=nbind).max(axis=0)
+    """
 
     if ismask(tmp_var):
         tmask = tmp_var.mask.copy()
@@ -324,6 +505,29 @@ def nearbed_index_func(tmp_var):
 
 
 def weighted_depth_mean_masked_var(tmpvar_in, e3_in,output_weighting = False):
+    """
+    Depth mean of a masked 3D variable, weighted by grid box thickness.
+
+    Parameters
+    ----------
+    tmpvar_in : np.ma.MaskedArray
+        3D data (nz, ny, nx).
+    e3_in : 3D array
+        Grid box thickness (nz, ny, nx).
+    output_weighting : bool
+        If True, also return the weights.
+
+    Returns
+    -------
+    DM_out : np.ma.MaskedArray
+        2D depth-mean field.
+    dz_wgt : np.ma.MaskedArray
+        Weights (only if output_weighting is True).
+
+    Example
+    -------
+    >>> depth_mean = weighted_depth_mean_masked_var(data_3d, grid_dict['Dataset 1']['e3t'])
+    """
     # tmpvar_in and e3_in must be 3d (nz, ny, nx)
     
     #mask e3 with 3d variable mask
@@ -342,6 +546,25 @@ def weighted_depth_mean_masked_var(tmpvar_in, e3_in,output_weighting = False):
 
 
 def interp_UV_vel_to_Tgrid(tmp_DMU_in,tmp_DMV_in):
+    """
+    Interpolate 2D U and V velocities from the Arakawa C-grid U/V points to T points.
+
+    The first row and column of the outputs are masked.
+
+    Parameters
+    ----------
+    tmp_DMU_in, tmp_DMV_in : 2D arrays
+        Eastward (U-grid) and northward (V-grid) velocity, (ny, nx).
+
+    Returns
+    -------
+    DMU_T, DMV_T, DMUV_T : np.ma.MaskedArray
+        U, V and speed sqrt(U**2 + V**2) on the T grid.
+
+    Example
+    -------
+    >>> U_T, V_T, speed_T = interp_UV_vel_to_Tgrid(U_depth_mean, V_depth_mean)
+    """
     numdim = len(tmp_DMU_in.shape)
     if numdim == 2:
         tmp_DMU = tmp_DMU_in
@@ -371,6 +594,38 @@ def interp_UV_vel_to_Tgrid(tmp_DMU_in,tmp_DMV_in):
 
 
 def mask_stats(data,mask,sparse=False):
+    """
+    Statistics of a masked array within each region of an integer region mask.
+
+    For each unique region value in mask, calculates count, mean, total, sum of
+    squares, variance, standard deviation, min, max, mean square and spatial
+    variance. Region 0 (the area outside the regions) is evaluated over all
+    points where mask != 0.
+
+    Parameters
+    ----------
+    data : np.ma.MaskedArray
+        Data to analyse, same shape as mask.
+    mask : int array
+        Region number of each point.
+    sparse : bool
+        Set True for sparse data (e.g. EN4 observations): skips the mask/data
+        consistency check and the 'out' statistic (set to NaN), and counts only
+        unmasked values.
+
+    Returns
+    -------
+    ave : np.ndarray
+        Mean for each region.
+    stats : dict
+        Arrays (one value per region) with keys 'cnt', 'ave', 'tot', 'tot_sq',
+        'var', 'std', 'out', 'ssq', 'min', 'max', 'spat_var'.
+
+    Example
+    -------
+    >>> ave, stats = mask_stats(map_dat, region_mask)
+    >>> stats['std']
+    """
     # MLD in mixed areas are masked out, so doesn't include them in the stats. Therefore MLD the stats are only for stratified regions.
     #  not the case with PEA as unstratified areas have a PEA of 0 J/m3  e.g. # sttmpdata.mask = (sttmpdata.data < 10) | sttmpdata.mask
 
@@ -458,6 +713,26 @@ def mask_stats(data,mask,sparse=False):
 
 
 def sw_dens(tdata,sdata):
+    """
+    Seawater density from potential temperature and salinity (UKMO calc_dens polynomial).
+
+    Parameters
+    ----------
+    tdata : array
+        Potential temperature (degC).
+    sdata : array
+        Salinity (PSU).
+
+    Returns
+    -------
+    array
+        In-situ density rho (kg/m3), i.e. about 1025, not sigma (rho - 1000).
+
+    Example
+    -------
+    >>> rho = sw_dens(temperature, salinity)
+    >>> sigma = sw_dens(temperature, salinity) - 1000.
+    """
 
     #outputs rho density, not sigma (density - 1000)
     #function sw_dens,tdata,sdata,unesco=unesco
@@ -533,6 +808,40 @@ def sw_dens(tdata,sdata):
 
 
 def pea_TS(T_in,S_in,gdept,e3t_in,tmask = None,calc_TS_comp = False, zcutoff = 400.):
+    """
+    Potential energy anomaly (PEA, J/m3), integrated from the surface to zcutoff.
+
+    The grid box that straddles zcutoff is partially weighted. Optionally the
+    temperature and salinity contributions to PEA are also calculated.
+
+    Parameters
+    ----------
+    T_in, S_in : 4D array
+        Temperature and salinity (nt, nz, ny, nx). Pass masked arrays, or
+        provide tmask.
+    gdept : 4D masked array
+        Grid box depths (used to set index array sizes).
+    e3t_in : 4D array
+        Grid box thickness.
+    tmask : bool array, optional
+        True for ocean points. Required if T_in and S_in are not masked arrays.
+    calc_TS_comp : bool
+        If True, also return the temperature and salinity components of PEA.
+    zcutoff : float
+        Depth (m) to integrate to.
+
+    Returns
+    -------
+    pea : np.ma.MaskedArray
+        (nt, ny, nx) PEA.
+    pea_T, pea_S : np.ma.MaskedArray
+        Temperature and salinity contributions (only if calc_TS_comp is True).
+
+    Example
+    -------
+    >>> pea = pea_TS(T_4d, S_4d, gdept_4d, e3t_4d)
+    >>> pea, pea_T, pea_S = pea_TS(T_4d, S_4d, gdept_4d, e3t_4d, calc_TS_comp=True)
+    """
     #from call_eos import calc_sigma0, calc_sigmai#, calc_albet
 
     # Create potential energy anomaly.
@@ -663,12 +972,50 @@ def pea_TS(T_in,S_in,gdept,e3t_in,tmask = None,calc_TS_comp = False, zcutoff = 4
 
 
 def vector_div(tmpU, tmpV, tmpdx, tmpdy):
+    """
+    Horizontal divergence of a 2D vector field, using np.gradient.
+
+    Parameters
+    ----------
+    tmpU, tmpV : 2D arrays
+        Vector components (gradients are taken along axis 0 for U and axis 1 for V).
+    tmpdx, tmpdy : float or 2D array
+        Grid spacing along axis 0 and axis 1 respectively.
+
+    Returns
+    -------
+    array
+        d(U)/d(axis 0) + d(V)/d(axis 1).
+
+    Example
+    -------
+    >>> div = vector_div(U, V, dx, dy)
+    """
     div_out = (np.gradient(tmpU, axis=0)/tmpdx) + (np.gradient(tmpV, axis=1)/tmpdy)
 
     return div_out
 
 
 def vector_curl(tmpU, tmpV, tmpdx, tmpdy):
+    """
+    Curl (vertical component) of a 2D vector field, using np.gradient.
+
+    Parameters
+    ----------
+    tmpU, tmpV : 2D arrays
+        Vector components.
+    tmpdx, tmpdy : float or 2D array
+        Grid spacing along axis 0 and axis 1 respectively.
+
+    Returns
+    -------
+    array
+        d(V)/d(axis 0) - d(U)/d(axis 1).
+
+    Example
+    -------
+    >>> curl = vector_curl(U, V, dx, dy)
+    """
     curl_out = (np.gradient(tmpV, axis=0)/tmpdx) - (np.gradient(tmpU, axis=1)/tmpdy)
 
     return curl_out
@@ -792,6 +1139,24 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
 
 
 def stream_from_vocetr_eff(v_tr):
+    """
+    Stream function from meridional volume transport (vocetr_eff), by reverse cumulative sum.
+
+    Parameters
+    ----------
+    v_tr : 2D or 3D array
+        Transport (2D or 3D). The reverse cumulative sum runs along the last
+        axis (axis 1 for 2D, axis 2 for 3D), starting from its end.
+
+    Returns
+    -------
+    array
+        Stream function, same shape as v_tr.
+
+    Example
+    -------
+    >>> psi = stream_from_vocetr_eff(vocetr_eff)
+    """
     ndim_v_tr = len(v_tr.shape)
     if ndim_v_tr == 2:
         psi = (v_tr[:,::-1].cumsum(axis = 1)[:,::-1])
@@ -801,6 +1166,31 @@ def stream_from_vocetr_eff(v_tr):
 
 
 def EOS_convert_EOS80_2_TEOS10_T(data_in_T, data_in_S, dep, lon, lat, tmp_datstr = None, verbose = True):
+    """
+    Convert potential temperature (EOS80) to conservative temperature (TEOS10), using gsw.
+
+    Parameters
+    ----------
+    data_in_T : array
+        Potential temperature (degC).
+    data_in_S : array
+        Salinity passed to gsw.CT_from_pt (absolute salinity expected).
+    dep, lon, lat : array
+        Depth, longitude, latitude (accepted for a consistent interface; not used).
+    tmp_datstr : str, optional
+        Dataset name, used in the progress message.
+    verbose : bool
+        Print progress and the mean % difference.
+
+    Returns
+    -------
+    array
+        Conservative temperature.
+
+    Example
+    -------
+    >>> T_ct = EOS_convert_EOS80_2_TEOS10_T(T_pt, S, dep, lon, lat, 'Dataset 1')
+    """
     if verbose:
         if tmp_datstr is not None: print('Converting EOS80 temperature to TEOS10 for %s'%tmp_datstr,datetime.now())
     import gsw as gsw
@@ -811,6 +1201,31 @@ def EOS_convert_EOS80_2_TEOS10_T(data_in_T, data_in_S, dep, lon, lat, tmp_datstr
 
 
 def EOS_convert_TEOS10_2_EOS80_T(data_in_T, data_in_S, dep, lon, lat, tmp_datstr = None, verbose = True):
+    """
+    Convert conservative temperature (TEOS10) to potential temperature (EOS80), using gsw.
+
+    Parameters
+    ----------
+    data_in_T : array
+        Conservative temperature (degC).
+    data_in_S : array
+        Salinity passed to gsw.pt_from_CT (absolute salinity expected).
+    dep, lon, lat : array
+        Depth, longitude, latitude (accepted for a consistent interface; not used).
+    tmp_datstr : str, optional
+        Dataset name, used in the progress message.
+    verbose : bool
+        Print progress and the mean % difference.
+
+    Returns
+    -------
+    array
+        Potential temperature.
+
+    Example
+    -------
+    >>> T_pt = EOS_convert_TEOS10_2_EOS80_T(T_ct, S_abs, dep, lon, lat, 'Dataset 1')
+    """
     if verbose:
         if tmp_datstr is not None: print('Converting TEOS10 temperature to EOS80 for %s'%tmp_datstr,datetime.now())
 
@@ -823,6 +1238,31 @@ def EOS_convert_TEOS10_2_EOS80_T(data_in_T, data_in_S, dep, lon, lat, tmp_datstr
 
 
 def EOS_convert_EOS80_2_TEOS10_S(data_in, dep, lon, lat, tmp_datstr = None, verbose = True):
+    """
+    Convert practical salinity (EOS80) to absolute salinity (TEOS10), using gsw.
+
+    Parameters
+    ----------
+    data_in : array
+        Practical salinity.
+    dep : array
+        Depth (m, positive down), used to calculate pressure.
+    lon, lat : array
+        Longitude and latitude.
+    tmp_datstr : str, optional
+        Dataset name, used in the progress message.
+    verbose : bool
+        Print progress and the mean % difference.
+
+    Returns
+    -------
+    array
+        Absolute salinity.
+
+    Example
+    -------
+    >>> S_abs = EOS_convert_EOS80_2_TEOS10_S(S_prac, dep, lon, lat, 'Dataset 1')
+    """
     if verbose:
         if tmp_datstr is not None: print('Converting EOS80 salinity to TEOS10 for %s'%tmp_datstr,datetime.now())
     import gsw as gsw
@@ -836,6 +1276,31 @@ def EOS_convert_EOS80_2_TEOS10_S(data_in, dep, lon, lat, tmp_datstr = None, verb
 
 
 def EOS_convert_TEOS10_2_EOS80_S(data_in, dep, lon, lat, tmp_datstr = None, verbose = True):
+    """
+    Convert absolute salinity (TEOS10) to practical salinity (EOS80), using gsw.
+
+    Parameters
+    ----------
+    data_in : array
+        Absolute salinity.
+    dep : array
+        Depth (m, positive down), used to calculate pressure.
+    lon, lat : array
+        Longitude and latitude.
+    tmp_datstr : str, optional
+        Dataset name, used in the progress message.
+    verbose : bool
+        Print progress and the mean % difference.
+
+    Returns
+    -------
+    array
+        Practical salinity.
+
+    Example
+    -------
+    >>> S_prac = EOS_convert_TEOS10_2_EOS80_S(S_abs, dep, lon, lat, 'Dataset 1')
+    """
     if verbose:
         if tmp_datstr is not None: print('Converting TEOS10 salinity to EOS80 for %s'%tmp_datstr,datetime.now())
     import gsw as gsw

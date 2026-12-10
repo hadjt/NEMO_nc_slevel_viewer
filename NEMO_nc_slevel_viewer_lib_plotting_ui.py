@@ -33,6 +33,26 @@ SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 
 
 def scale_color_map(base_cmap):
+    """
+    Create low- and high-weighted versions of a colour map, following ncview.
+
+    The colour map is resampled to 256 colours and remapped with a 4th-order
+    polynomial (and its inverse), to emphasise the low or high end of the range.
+
+    Parameters
+    ----------
+    base_cmap : matplotlib colormap
+        Colour map to rescale.
+
+    Returns
+    -------
+    curr_cmap_low, curr_cmap_high : ListedColormap
+        Colour maps weighted to the low and high end of the data range.
+
+    Example
+    -------
+    >>> cmap_low, cmap_high = scale_color_map(plt.cm.viridis)
+    """
     # scales the colourmap with a 4th order polynomial folling ncview, for high, low and linear scales
 
     defcolmap_lst = [] 
@@ -57,6 +77,23 @@ def scale_color_map(base_cmap):
 
 
 def get_clim_pcolor(ax = None):
+    """
+    Get the colour limits of the pcolor / pcolormesh on an axes.
+
+    Parameters
+    ----------
+    ax : matplotlib Axes, optional
+        Axes to inspect (default: current axes). Assumes one PolyCollection or QuadMesh.
+
+    Returns
+    -------
+    tuple
+        (vmin, vmax) of the last pcolor/pcolormesh found.
+
+    Example
+    -------
+    >>> clim = get_clim_pcolor(ax = ax[0])
+    """
 
     if ax is None:
         ax = plt.gca()
@@ -74,6 +111,20 @@ def get_clim_pcolor(ax = None):
 
 
 def set_clim_pcolor(clim_in_tuple,ax = None):
+    """
+    Set the colour limits of the pcolor / pcolormesh on an axes.
+
+    Parameters
+    ----------
+    clim_in_tuple : tuple
+        (vmin, vmax).
+    ax : matplotlib Axes, optional
+        Axes to change (default: current axes).
+
+    Example
+    -------
+    >>> set_clim_pcolor((0, 20), ax = ax[0])
+    """
     if ax is None:
         ax = plt.gca()
         #plt.sca(ax)
@@ -91,6 +142,22 @@ def set_clim_pcolor(clim_in_tuple,ax = None):
 
 
 def set_perc_clim_pcolor(perc_in_min,perc_in_max, sym = False,ax = None):
+    """
+    Set the colour limits of the pcolor / pcolormesh on an axes to percentiles of its data.
+
+    Parameters
+    ----------
+    perc_in_min, perc_in_max : float
+        Lower and upper percentiles (0-100).
+    sym : bool
+        If True, make the limits symmetric about zero.
+    ax : matplotlib Axes, optional
+        Axes to change (default: current axes, which is also made active).
+
+    Example
+    -------
+    >>> set_perc_clim_pcolor(5, 95, sym = True, ax = ax[0])
+    """
     if ax is None:
         ax = plt.gca()
         plt.sca(ax)
@@ -113,6 +180,34 @@ def set_perc_clim_pcolor(perc_in_min,perc_in_max, sym = False,ax = None):
 
 
 def set_perc_clim_pcolor_in_region(perc_in_min,perc_in_max, illtype = 'pcolor', perc = True, set_not_get = True,ax = None,sym = False):
+    """
+    Set (or get) colour limits from percentiles of only the data visible in the axes limits.
+
+    Parameters
+    ----------
+    perc_in_min, perc_in_max : float
+        Lower and upper percentiles (0-100), or the limits themselves if perc is False.
+    illtype : str
+        'pcolor' / 'pcolormesh' for mesh plots, or 'scatter' for scatter plots.
+    perc : bool
+        If True use percentiles of the visible data; if False use the values directly.
+    set_not_get : bool
+        If True apply the limits to the plot; if False return them.
+    ax : matplotlib Axes, optional
+        Axes to use (default: current axes, which is also made active).
+    sym : bool
+        If True, make the limits symmetric about zero.
+
+    Returns
+    -------
+    array or None
+        The limits, only if set_not_get is False. Returns None without
+        changing anything if no unmasked data is visible.
+
+    Example
+    -------
+    >>> set_perc_clim_pcolor_in_region(5, 95, ax = ax[0], sym = clim_sym)
+    """
 
     if ax is None:
         ax = plt.gca()
@@ -215,6 +310,25 @@ def set_perc_clim_pcolor_in_region(perc_in_min,perc_in_max, illtype = 'pcolor', 
 
 
 def get_colorbar_values(cb, verbose = False):
+    """
+    Return the tick values of a vertical colour bar.
+
+    Parameters
+    ----------
+    cb : matplotlib Colorbar
+        Vertical colour bar.
+    verbose : bool
+        Not used.
+
+    Returns
+    -------
+    array
+        y tick values of the colour bar axes.
+
+    Example
+    -------
+    >>> tick_vals = get_colorbar_values(cax[0])
+    """
 
 
 
@@ -223,6 +337,25 @@ def get_colorbar_values(cb, verbose = False):
 
 
 def get_pnts_pcolor_in_region(illtype = 'pcolor', ax = None):
+    """
+    Count the data points of a pcolor / scatter plot that lie within the visible axes limits.
+
+    Parameters
+    ----------
+    illtype : str
+        'pcolor' / 'pcolormesh' or 'scatter'.
+    ax : matplotlib Axes, optional
+        Axes to use (default: current axes, which is also made active).
+
+    Returns
+    -------
+    int or float
+        Number of visible points (NaN if no matching plot is found).
+
+    Example
+    -------
+    >>> npnts = get_pnts_pcolor_in_region(ax = ax[0])
+    """
 
     if ax is None:
         ax = plt.gca()
@@ -628,6 +761,19 @@ def pop_up_opt_window(opt_but_names,opt_but_sw = None):
 
 
 def pop_up_info_window(help_text): #obs_but_names,obs_but_sw = None
+    """
+    Open a pop-up figure that displays a block of help text.
+
+    Parameters
+    ----------
+    help_text : str
+        Text to display.
+
+    Example
+    -------
+    >>> help_text = get_help_text(help_type, help_but)
+    >>> pop_up_info_window(help_text)
+    """
   
     #pdb.set_trace()
 
@@ -692,6 +838,26 @@ def pop_up_info_window(help_text): #obs_but_names,obs_but_sw = None
 
 
 def get_help_text(help_type,help_but):
+    """
+    Build the help text for a button or topic of the viewer.
+
+    Parameters
+    ----------
+    help_type : str
+        Category of help requested.
+    help_but : str
+        Name of the button or topic to describe.
+
+    Returns
+    -------
+    str
+        Help text, starting with a 'Help: <help_but>' header.
+
+    Example
+    -------
+    >>> help_text = get_help_text(help_type, help_but)
+    >>> pop_up_info_window(help_text)
+    """
     help_text = 'Help: %s\n===================================\n\n'%help_but
     help_text= help_text + 'When clicking an axes, you select a new point, depth or time, depending on the axis selected.\n\n'
     help_text= help_text + 'When a variable button is clicked (on the left hand side) you change the current varaible.\n'
@@ -872,6 +1038,19 @@ def get_help_text(help_type,help_but):
 
 
 def load_nemo_slice_zlev_helptext():
+    """
+    Return the main help text of the interactive NEMO netCDF viewer.
+
+    Returns
+    -------
+    str
+        Multi-line usage text describing the viewer, its arguments and its controls.
+
+    Example
+    -------
+    >>> nemo_slice_zlev_helptext = load_nemo_slice_zlev_helptext()
+    >>> print(nemo_slice_zlev_helptext)
+    """
 
     nemo_slice_zlev_helptext=textwrap.dedent('''\
     Interactive NEMO ncfile viewer.

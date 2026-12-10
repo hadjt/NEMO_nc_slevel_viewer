@@ -38,6 +38,26 @@ except ImportError:
 
 
 def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
+    """
+    Create the argparse parser for the NEMO netCDF viewer, with all its command line options.
+
+    Parameters
+    ----------
+    nemo_slice_zlev_helptext : str
+        Help text shown at the end of the --help output (see
+        load_nemo_slice_zlev_helptext).
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser. Positional arguments are config and fname_lst; everything else
+        is an optional --flag (e.g. --files, --configs, --th, --var, --xlim).
+
+    Example
+    -------
+    >>> parser = load_NEMO_nc_viewer_parser(load_nemo_slice_zlev_helptext())
+    >>> args = parser.parse_args()
+    """
         
     #https://towardsdatascience.com/a-simple-guide-to-command-line-arguments-with-argparse-6824c30ab1c3
     parser = argparse.ArgumentParser(description='An interactive tool for plotting NEMO data',
@@ -197,6 +217,28 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
 
 def process_argparse_bool(args,argparse_bool_T,argparse_bool_F):
+    """
+    Convert the True/False style command line arguments into a dictionary of booleans.
+
+    Arguments that were not given take their default: True for names in
+    argparse_bool_T, False for names in argparse_bool_F.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments.
+    argparse_bool_T, argparse_bool_F : list of str
+        Names of boolean arguments that default to True / False.
+
+    Returns
+    -------
+    dict
+        {argument name: bool}.
+
+    Example
+    -------
+    >>> argparse_bool_dict = process_argparse_bool(args, argparse_bool_T, argparse_bool_F)
+    """
     # Handling of Bool variable types
     #
     # manage the handling of the boolean argpass options, and fill in a dictionary of their values
@@ -230,6 +272,27 @@ def process_argparse_bool(args,argparse_bool_T,argparse_bool_F):
 
 
 def process_argparse_ensure_t_or_f(bool_text, argparse_arg):
+    """
+    Interpret an argument as True or False; any abbreviation of 'true' or 'false' (e.g. 'T', 'f') works.
+
+    Prints an error and exits if the text matches neither.
+
+    Parameters
+    ----------
+    bool_text : str
+        Value given on the command line.
+    argparse_arg : str
+        Argument name, used in the error message.
+
+    Returns
+    -------
+    bool
+
+    Example
+    -------
+    >>> process_argparse_ensure_t_or_f('T', 'verbose')
+    True
+    """
     upperboolstr = str(bool_text).upper()
     if 'TRUE'.startswith(upperboolstr):
         return True
@@ -244,6 +307,30 @@ def process_argparse_ensure_t_or_f(bool_text, argparse_arg):
 
 
 def process_argparse_fname_dict(args,gr_1st):
+    """
+    Build the dictionary of input files for every dataset and grid, expanding wildcards.
+
+    Dataset 1 uses args.fname_lst (newline separated patterns) for grid gr_1st.
+    Other datasets and grids come from --files (dataset number, grid, file pattern).
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses fname_lst and files).
+    gr_1st : str
+        Grid name (e.g. 'T') of the first dataset's files.
+
+    Returns
+    -------
+    fname_dict : dict
+        fname_dict['Dataset N'][grid] = sorted list of file names.
+    load_second_files : bool
+        True if more than one dataset is defined.
+
+    Example
+    -------
+    >>> fname_dict, load_second_files = process_argparse_fname_dict(args, gr_1st)
+    """
 
     load_second_files = False
 
@@ -302,6 +389,28 @@ def process_argparse_fname_dict(args,gr_1st):
 
 
 def process_argparse_configd(args,dataset_lst):
+    """
+    Build the dictionary of configuration names (e.g. 'AMM15') for each dataset.
+
+    Every dataset starts with args.config; --configs entries (dataset number,
+    config) override it for individual datasets.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses config and configs).
+    dataset_lst : list of str
+        Dataset names, e.g. ['Dataset 1', 'Dataset 2'].
+
+    Returns
+    -------
+    dict
+        {dataset number (int): configuration name}.
+
+    Example
+    -------
+    >>> configd = process_argparse_configd(args, dataset_lst)
+    """
     configd = {}
     dataset_lab_d = {}
         #for tmp_datstr in dataset_lst:
@@ -320,6 +429,24 @@ def process_argparse_configd(args,dataset_lst):
 
 
 def process_argparse_dataset_lab_d(args):
+    """
+    Build the dictionary of dataset labels from the --datlabs argument.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses datlabs: pairs of dataset number and label).
+
+    Returns
+    -------
+    dict
+        {'Dataset N': label}. Empty if --datlabs was not given; 'Dataset 1' is None
+        unless labelled.
+
+    Example
+    -------
+    >>> dataset_lab_d = process_argparse_dataset_lab_d(args)
+    """
     
     dataset_lab_d = {}
     if args.datlabs is not None:
@@ -335,6 +462,29 @@ def process_argparse_dataset_lab_d(args):
 
 
 def create_empty_thd(Dataset_lst):
+    """
+    Create the default thinning and cut-out dictionary, with an entry for each dataset.
+
+    Defaults are no thinning (steps of 1, starting at 0) and no sub-domain or
+    cut-out limits (None). Keys per dataset: df, f0, f1, dx, dy, x0, x1, y0, y1,
+    lat0, lat1, lon0, lon1, pxy, cutx0, cutx1, cuty0, cuty1.
+
+    Parameters
+    ----------
+    Dataset_lst : list of str
+        Dataset names; one entry is made for each, numbered from 1.
+
+    Returns
+    -------
+    dict
+        thd[dataset number][option].
+
+    Example
+    -------
+    >>> thd = create_empty_thd(Dataset_lst)
+    >>> thd[1]['dx']
+    1
+    """
     
     thd = {}
     thd[1] = {}
@@ -478,6 +628,28 @@ def process_argparse_thd(args,configd, dataset_lst, nDataset):
 
 
 def process_argparse_tide_harm_dict(args):
+    """
+    Build the tidal harmonic options dictionary from the --tide_harm argument.
+
+    Without --tide_harm, do_addtideharm is False. Otherwise the defaults are the
+    constituents M2, S2, N2, K1, O1, M4 and Q1, which can be changed with
+    key/value pairs.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses tide_harm).
+
+    Returns
+    -------
+    dict
+        Options including 'do_addtideharm', 'dim', 'const', 'tide_ii', 'tide_var'
+        and 'n_tide'.
+
+    Example
+    -------
+    >>> tide_harm_d = process_argparse_tide_harm_dict(args)
+    """
 
     if args.tide_harm is None:
         tide_harm_d = {'do_addtideharm':False,'dim':'per', 'tide_ii':0,'tide_var':[]}
@@ -509,6 +681,24 @@ def process_argparse_tide_harm_dict(args):
 
 
 def process_argparse_Obs_dict(args):
+    """
+    Build the dictionary of observation files from the --Obs_dict argument.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses Obs_dict: triples of dataset number, observation
+        dataset name, file pattern).
+
+    Returns
+    -------
+    dict or None
+        {'Dataset N': {observation dataset: files}}, or None if not given.
+
+    Example
+    -------
+    >>> Obs_dict_in = process_argparse_Obs_dict(args)
+    """
 
 
     if args.Obs_dict is None:
@@ -537,6 +727,25 @@ def process_argparse_Obs_dict(args):
 
 
 def process_argparse_rename_var(args):
+    """
+    Build a dictionary to rename variables, from the --rename_var argument.
+
+    Each entry gives the standard name followed by the names to be renamed to it.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses rename_var).
+
+    Returns
+    -------
+    dict or None
+        {old name: new name}, or None if not given.
+
+    Example
+    -------
+    >>> xarr_rename_master_dict = process_argparse_rename_var(args)
+    """
 
 
 
@@ -568,6 +777,30 @@ def process_argparse_rename_var(args):
 
 
 def process_argparse_forced_dim(args, dataset_lst, nDataset):
+    """
+    Build the dictionary of forced dimension names, from the --forced_dim argument.
+
+    Each entry gives a grid (optionally preceded by a dataset number, otherwise
+    applied to all datasets) followed by pairs of dimension name and replacement.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses forced_dim).
+    dataset_lst : list of str
+        Dataset names (not used).
+    nDataset : int
+        Number of datasets.
+
+    Returns
+    -------
+    dict or None
+        force_dim_d_in[dataset number][grid][dimension] = value, or None if not given.
+
+    Example
+    -------
+    >>> force_dim_d_in = process_argparse_forced_dim(args, dataset_lst, nDataset)
+    """
 
 
     # If files have more than grid, with differing dimension for each, you can enforce the dimenson for each grid.
@@ -629,6 +862,33 @@ def process_argparse_forced_dim(args, dataset_lst, nDataset):
 
 
 def process_argparse_define_time(args, dataset_lst, fname_dict):
+    """
+    Build the dictionary of user defined time axes, from the --define_time argument.
+
+    Accepted forms (datetime as YYYYmmddHHMMSS, followed by a time step in seconds):
+        <datetime> <step>                    all datasets and grids
+        <dataset> <datetime> <step>          all grids of one dataset
+        <dataset> <grid> <datetime> <step>   one grid of one dataset
+    Anything else prints an error and drops into the debugger.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses define_time).
+    dataset_lst : list of str
+        Dataset names.
+    fname_dict : dict
+        File names per dataset and grid (from process_argparse_fname_dict).
+
+    Returns
+    -------
+    dict
+        define_time_dict[dataset][grid] = (datetime, step) or None.
+
+    Example
+    -------
+    >>> define_time_dict = process_argparse_define_time(args, dataset_lst, fname_dict)
+    """
 
 
     # If files dont have a useable time variable, you can define it, by giving a first time, 
@@ -681,6 +941,30 @@ def process_argparse_define_time(args, dataset_lst, fname_dict):
 
 
 def process_argparse_EOS(args, dataset_lst):
+    """
+    Build the temperature/salinity equation of state conversion options, from the --EOS argument.
+
+    Entries are pairs: 'T' or 'S' with True/False to switch the conversion of
+    temperature or salinity on or off, and a dataset number with
+    'TEOS10_2_EOS80' ('T2E') or 'EOS80_2_TEOS10' ('E2T') to set its direction.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses EOS).
+    dataset_lst : list of str
+        Dataset names.
+
+    Returns
+    -------
+    dict
+        'do_TEOS_EOS_conv' (False if --EOS not given), 'T', 'S', and the
+        conversion for each dataset number.
+
+    Example
+    -------
+    >>> EOS_d = process_argparse_EOS(args, dataset_lst)
+    """
 
     # set up empty EOS dictionary
     EOS_d = {}
@@ -731,6 +1015,29 @@ def process_argparse_EOS(args, dataset_lst):
 
 
 def process_argparse_Obs_type_hide(args,argparse_bool_dict):
+    """
+    Build the dictionary of observation types to hide, from the --Obs_type_hide argument.
+
+    Each listed type is set to False. Types not in the valid list (see
+    obs_get_Obs_Type_load_lst) print an error and drop into the debugger.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments (uses Obs_type_hide).
+    argparse_bool_dict : dict
+        Output of process_argparse_bool (uses 'Obs_show_with_diff_var').
+
+    Returns
+    -------
+    dict or None
+        {'show_with_diff_var': bool, observation type: False, ...}, or None if
+        --Obs_type_hide was not given.
+
+    Example
+    -------
+    >>> Obs_Type_load_dict = process_argparse_Obs_type_hide(args, argparse_bool_dict)
+    """
     #pdb.set_trace()
 
     Obs_show_with_diff_var = argparse_bool_dict['Obs_show_with_diff_var']

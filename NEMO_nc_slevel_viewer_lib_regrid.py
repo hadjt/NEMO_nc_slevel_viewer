@@ -38,6 +38,34 @@ except ImportError:
 
 
 def update_cur_var_grid(var,tmp_datstr,ldi, var_grid, xarr_dict):
+    """
+    Work out which grid(s) of a dataset a variable is actually stored in, for the current file.
+
+    Starts from the grids listed in var_grid[var], and where the variable is not in that
+    grid's file, searches the other grids of the dataset for it.
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    tmp_datstr : str
+        Dataset name, e.g. 'Dataset 1'.
+    ldi : int
+        Index of the currently loaded file.
+    var_grid : dict
+        Grids containing each variable, for this dataset (var_grid[var] = list of grids).
+    xarr_dict : dict
+        xarr_dict['Dataset N'][grid][file index] = xarray dataset.
+
+    Returns
+    -------
+    list of str
+        Grid to use for each entry in var_grid[var].
+
+    Example
+    -------
+    >>> tmp_cur_var_grid_lst = update_cur_var_grid(var, 'Dataset 1', ldi, var_grid['Dataset 1'], xarr_dict)
+    """
 
     #tmp_cur_var_grid = var_grid(var,tmp_datstr,ldi, var_grid, xarr_dict )
     
@@ -79,6 +107,38 @@ def update_cur_var_grid(var,tmp_datstr,ldi, var_grid, xarr_dict):
 
 
 def LBC_iijj_ind(do_LBC_d,LBC_coord_d,var_grid,var, LBC_iijj_threshold = 1):
+    """
+    Find the index along the lateral boundary condition (LBC) rim nearest to the selected point.
+
+    Used when Dataset 1 is a lateral boundary file, where data is stored as a
+    1D list of boundary points rather than on a 2D grid.
+
+    Parameters
+    ----------
+    do_LBC_d : dict
+        {dataset number: bool}, whether that dataset is an LBC dataset.
+    LBC_coord_d : dict
+        LBC coordinates, LBC_coord_d[dataset number][LBC set]['nbi'/'nbj'/'nbr' + type].
+    var_grid : dict
+        var_grid['Dataset 1'][var] = list of grids.
+    var : str
+        Variable name.
+    LBC_iijj_threshold : float
+        Maximum distance (in grid points) to accept a boundary point.
+
+    Returns
+    -------
+    ii, jj : int
+        Index along the rim and 0, or ii masked if no point is within the threshold.
+
+    Note
+    ----
+    Relies on ii and jj being defined at module level; only meaningful when Dataset 1 is an LBC dataset.
+
+    Example
+    -------
+    >>> ii, jj = LBC_iijj_ind(do_LBC_d, LBC_coord_d, var_grid, var)
+    """
 
     tmp_datstr = 'Dataset 1'
     th_d_ind = int(tmp_datstr[8:])
@@ -109,6 +169,48 @@ def LBC_iijj_ind(do_LBC_d,LBC_coord_d,var_grid,var, LBC_iijj_threshold = 1):
 
 
 def  LBC_regrid_ind_update_one_dataset(do_LBC_d,LBC_coord_d,thd,Dataset_lst,tmp_data_inst,tmp_LBC_data_out,tmp_datstr,tmp_cur_var_grid,grid_dict,var,var_grid):
+    """
+    Place lateral boundary condition (LBC) data for one dataset onto the model grid.
+
+    If the data is on the LBC rim rather than the model grid (shape differs from
+    gdept), it is inserted at the rim points of a masked array of the model grid shape,
+    accounting for thinning. Otherwise the data is left as is.
+
+    Parameters
+    ----------
+    do_LBC_d : dict
+        {dataset number: bool}, whether the dataset is an LBC dataset.
+    LBC_coord_d : dict
+        LBC rim coordinates.
+    thd : dict
+        Thinning options.
+    Dataset_lst : list of str
+        Dataset names.
+    tmp_data_inst : numpy.ndarray
+        Data for this dataset (rim or model grid).
+    tmp_LBC_data_out : numpy.ma.MaskedArray or None
+        Array to fill in; created (fully masked) if None.
+    tmp_datstr : str
+        Dataset name.
+    tmp_cur_var_grid : str
+        Grid of the variable, e.g. 'T', 'U_bt'.
+    grid_dict : dict
+        Grid metrics (uses gdept for the shape).
+    var : str
+        Variable name.
+    var_grid : dict
+        Grids containing each variable.
+
+    Returns
+    -------
+    tmp_data_inst : numpy.ndarray or numpy.ma.MaskedArray
+        Data on the model grid.
+
+    Example
+    -------
+    >>> data = LBC_regrid_ind_update_one_dataset(do_LBC_d, LBC_coord_d, thd, Dataset_lst, tmp_data_inst,
+    ...     None, 'Dataset 1', 'T', grid_dict, var, var_grid)
+    """
 
     th_d_ind = int(tmp_datstr[8:])
     #
@@ -178,6 +280,39 @@ def  LBC_regrid_ind_update_one_dataset(do_LBC_d,LBC_coord_d,thd,Dataset_lst,tmp_
 
 
 def  LBC_regrid_ind(do_LBC_d,LBC_coord_d,Dataset_lst,data_inst,grid_dict,var,var_grid):
+    """
+    Place lateral boundary condition (LBC) data onto the model grid, for every LBC dataset.
+
+    For each dataset flagged in do_LBC_d whose data is on the LBC rim (shape differs
+    from the model grid), the data is inserted at the rim points of a masked array of
+    the model grid shape. See LBC_regrid_ind_update_one_dataset for a single dataset.
+
+    Parameters
+    ----------
+    do_LBC_d : dict
+        {dataset number: bool}, whether the dataset is an LBC dataset.
+    LBC_coord_d : dict
+        LBC rim coordinates.
+    Dataset_lst : list of str
+        Dataset names.
+    data_inst : dict
+        Data per dataset name.
+    grid_dict : dict
+        Grid metrics (uses gdept for the shape).
+    var : str
+        Variable name.
+    var_grid : dict
+        Grids containing each variable.
+
+    Returns
+    -------
+    dict
+        data_inst with the LBC datasets on the model grid.
+
+    Example
+    -------
+    >>> data_inst = LBC_regrid_ind(do_LBC_d, LBC_coord_d, Dataset_lst, data_inst, grid_dict, var, var_grid)
+    """
     
     # loop throigh the datasets
     for tmp_datstr in  Dataset_lst:
@@ -228,6 +363,60 @@ def  LBC_regrid_ind(do_LBC_d,LBC_coord_d,Dataset_lst,data_inst,grid_dict,var,var
 
 
 def reload_map_data_comb(var,z_meth,zz,zi, data_inst,var_dim,interp1d_ZwgtT,grid_dict,nav_lon,nav_lat,regrid_params,regrid_meth,thd,configd,Dataset_lst,use_xarray_gdept = False,Sec_regrid = False):
+    """
+    Create the 2D map data for every dataset, for the chosen depth method, on the Dataset 1 grid.
+
+    Selects the 2D field from the 3D data (surface, near-bed, depth mean, depth slice or
+    level index, depending on z_meth) and regrids secondary datasets onto Dataset 1's
+    grid. 3D variables (var_dim 3) are already 2D.
+
+    Parameters
+    ----------
+    var : str
+        Variable name.
+    z_meth : str
+        Depth method: 'ss' (surface), 'nb' (near bed), 'df', 'zm', 'zx', 'zn', 'zd',
+        'zs' (depth-averaged or statistical options), 'z_slice' or 'z_index'.
+    zz : float
+        Depth for 'z_slice'.
+    zi : int
+        Level index for 'z_index'.
+    data_inst : dict
+        Data per dataset name.
+    var_dim : dict
+        {variable: number of dimensions}.
+    interp1d_ZwgtT : dict
+        Cache of vertical interpolation weights per dataset and depth.
+    grid_dict : dict
+        Grid metrics per dataset.
+    nav_lon, nav_lat : numpy.ndarray
+        Longitude / latitude of the Dataset 1 grid.
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    use_xarray_gdept : bool
+        Whether depths are xarray arrays.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data, under 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = 2D field, plus 'x' and 'y' (nav_lon, nav_lat).
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb(var, z_meth, zz, zi, data_inst, var_dim, interp1d_ZwgtT,
+    ...     grid_dict, lon_d[1], lat_d[1], regrid_params, regrid_meth, thd, configd, Dataset_lst,
+    ...     use_xarray_gdept=use_xarray_gdept, Sec_regrid=Sec_regrid)
+    """
 
     if var_dim[var] == 3:
         map_dat_dict = reload_map_data_comb_2d(data_inst,regrid_params,regrid_meth ,thd,configd,Dataset_lst,Sec_regrid = Sec_regrid)
@@ -252,6 +441,35 @@ def reload_map_data_comb(var,z_meth,zz,zi, data_inst,var_dim,interp1d_ZwgtT,grid
 
 
 def reload_map_data_comb_2d(data_inst,regrid_params,regrid_meth,thd,configd,Dataset_lst,Sec_regrid = False): # ,
+    """
+    Create map data for 2D variables, regridding secondary datasets onto the Dataset 1 grid.
+
+    Parameters
+    ----------
+    data_inst : dict
+        2D data per dataset name.
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data as 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = 2D field on the Dataset 1 grid.
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb_2d(data_inst, regrid_params, regrid_meth, thd, configd, Dataset_lst)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     Dataset_lst_secondary = Dataset_lst.copy()
     if 'Dataset 1' in Dataset_lst_secondary: Dataset_lst_secondary.remove('Dataset 1')  
@@ -270,6 +488,35 @@ def reload_map_data_comb_2d(data_inst,regrid_params,regrid_meth,thd,configd,Data
 
 
 def reload_map_data_comb_zmeth_ss_3d(data_inst,regrid_params,regrid_meth,thd,configd,Dataset_lst,Sec_regrid = False):
+    """
+    Create map data of the surface level of 3D variables (z_meth 'ss'), regridding secondary datasets to Dataset 1.
+
+    Parameters
+    ----------
+    data_inst : dict
+        3D (depth, y, x) data per dataset name.
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data as 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = surface field.
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb_zmeth_ss_3d(data_inst, regrid_params, regrid_meth, thd, configd, Dataset_lst)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     Dataset_lst_secondary = Dataset_lst.copy()
     if 'Dataset 1' in Dataset_lst_secondary: Dataset_lst_secondary.remove('Dataset 1')  
@@ -288,6 +535,43 @@ def reload_map_data_comb_zmeth_ss_3d(data_inst,regrid_params,regrid_meth,thd,con
 
 
 def reload_map_data_comb_zmeth_nb_df_zm_3d(z_meth, data_inst,grid_dict,regrid_params,regrid_meth,thd,configd,Dataset_lst,Sec_regrid = False):
+    """
+    Create map data from 3D variables using a depth reduction method, regridding secondary datasets to Dataset 1.
+
+    Reduces each dataset's 3D field to 2D by z_meth (near-bed 'nb', or depth
+    mean/extremes etc. 'df', 'zm', 'zx', 'zn', 'zd', 'zs'), using that dataset's grid metrics.
+
+    Parameters
+    ----------
+    z_meth : str
+        Depth method.
+    data_inst : dict
+        3D (depth, y, x) data per dataset name.
+    grid_dict : dict
+        Grid metrics per dataset (e.g. gdept, e3t, tmask).
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data as 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = 2D field.
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb_zmeth_nb_df_zm_3d('nb', data_inst, grid_dict,
+    ...     regrid_params, regrid_meth, thd, configd, Dataset_lst)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     Dataset_lst_secondary = Dataset_lst.copy()
     if 'Dataset 1' in Dataset_lst_secondary: Dataset_lst_secondary.remove('Dataset 1')  
@@ -387,6 +671,47 @@ def reload_map_data_comb_zmeth_nb_df_zm_3d(z_meth, data_inst,grid_dict,regrid_pa
 
 
 def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,regrid_params,regrid_meth,thd,configd,Dataset_lst,use_xarray_gdept = False,Sec_regrid = False):
+    """
+    Create map data on a fixed depth (z_meth 'z_slice'), regridding secondary datasets to Dataset 1.
+
+    Each dataset's 3D field is interpolated vertically to depth zz, using weights
+    cached in interp1d_ZwgtT (created if not already present).
+
+    Parameters
+    ----------
+    zz : float
+        Depth (m) to interpolate to.
+    data_inst : dict
+        3D (depth, y, x) data per dataset name.
+    interp1d_ZwgtT : dict
+        Cache of vertical interpolation weights, interp1d_ZwgtT['Dataset N'][zz]; updated in place.
+    grid_dict : dict
+        Grid metrics per dataset (gdept).
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    use_xarray_gdept : bool
+        Whether depths are xarray arrays.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data as 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = 2D field at depth zz.
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb_zmeth_zslice(100., data_inst, interp1d_ZwgtT, grid_dict,
+    ...     regrid_params, regrid_meth, thd, configd, Dataset_lst)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     Dataset_lst_secondary = Dataset_lst.copy()
     if 'Dataset 1' in Dataset_lst_secondary: Dataset_lst_secondary.remove('Dataset 1')  
@@ -427,6 +752,37 @@ def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,reg
 
 
 def reload_map_data_comb_zmeth_zindex(data_inst,zi,regrid_params,regrid_meth,thd,configd,Dataset_lst,Sec_regrid = False):
+    """
+    Create map data for a given model level index (z_meth 'z_index'), regridding secondary datasets to Dataset 1.
+
+    Parameters
+    ----------
+    data_inst : dict
+        3D (depth, y, x) data per dataset name.
+    zi : int
+        Level index to extract.
+    regrid_params : dict
+        Regridding indices and weights per secondary dataset.
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    Dataset_lst : list of str
+        Dataset names.
+    Sec_regrid : bool
+        Also keep the un-regridded secondary data as 'Dataset N_Sec_regrid'.
+
+    Returns
+    -------
+    dict
+        map_dat_dict['Dataset N'] = masked 2D field at level zi.
+
+    Example
+    -------
+    >>> map_dat_dict = reload_map_data_comb_zmeth_zindex(data_inst, 10, regrid_params, regrid_meth, thd, configd, Dataset_lst)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     Dataset_lst_secondary = Dataset_lst.copy()
     if 'Dataset 1' in Dataset_lst_secondary: Dataset_lst_secondary.remove('Dataset 1')  
@@ -446,6 +802,44 @@ def reload_map_data_comb_zmeth_zindex(data_inst,zi,regrid_params,regrid_meth,thd
 
 
 def reload_ew_data_comb(ii_in,jj_in, data_inst, lon_d, lat_d, grid_dict,n_dim_in,regrid_meth, iijj_ind,Dataset_lst,configd):
+    """
+    Create the east-west cross-section (along row jj) of the data for every dataset.
+
+    Dataset 1 is extracted along row jj_in; secondary datasets are extracted along
+    the matching row of their own grid (from iijj_ind) as well as on Dataset 1's.
+    Returns the slices together with x (longitude) and y (depth) coordinates.
+
+    Parameters
+    ----------
+    ii_in, jj_in : int
+        Selected column and row on the Dataset 1 grid.
+    data_inst : dict
+        Data per dataset name (2D or 3D).
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    grid_dict : dict
+        Grid metrics per dataset.
+    n_dim_in : int
+        Number of dimensions of the variable (3 or 4).
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    iijj_ind : dict
+        Matching i, j indices of the selected point on each secondary dataset's grid.
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+
+    Returns
+    -------
+    dict
+        ew_slice_dict with 'x', 'y', 'Sec Grid' and the slice for each 'Dataset N'.
+
+    Example
+    -------
+    >>> ew_slice_dict = reload_ew_data_comb(ii, jj, data_inst, lon_d, lat_d, grid_dict, var_dim[var],
+    ...     regrid_meth, iijj_ind, Dataset_lst, configd)
+    """
     #Dataset_lst = [ss for ss in data_inst.keys()]
     # nav_lon, nav_lat = lon_d[1], lat_d[1]
     Dataset_lst_secondary = Dataset_lst.copy()
@@ -558,6 +952,44 @@ def reload_ew_data_comb(ii_in,jj_in, data_inst, lon_d, lat_d, grid_dict,n_dim_in
 
 
 def reload_ns_data_comb(ii_in,jj_in, data_inst, lon_d, lat_d, grid_dict, n_dim_in,regrid_meth,iijj_ind,Dataset_lst,configd):       
+    """
+    Create the north-south cross-section (along column ii) of the data for every dataset.
+
+    Dataset 1 is extracted along column ii_in; secondary datasets are extracted along
+    the matching column of their own grid (from iijj_ind) as well as on Dataset 1's.
+    Returns the slices together with x (latitude) and y (depth) coordinates.
+
+    Parameters
+    ----------
+    ii_in, jj_in : int
+        Selected column and row on the Dataset 1 grid.
+    data_inst : dict
+        Data per dataset name (2D or 3D).
+    lon_d, lat_d : dict
+        Longitude / latitude per dataset number.
+    grid_dict : dict
+        Grid metrics per dataset.
+    n_dim_in : int
+        Number of dimensions of the variable (3 or 4).
+    regrid_meth : int
+        Regridding method (1 = nearest neighbour, 2 = bilinear).
+    iijj_ind : dict
+        Matching i, j indices of the selected point on each secondary dataset's grid.
+    Dataset_lst : list of str
+        Dataset names.
+    configd : dict
+        Configuration per dataset number.
+
+    Returns
+    -------
+    dict
+        ns_slice_dict with 'x', 'y', 'Sec Grid' and the slice for each 'Dataset N'.
+
+    Example
+    -------
+    >>> ns_slice_dict = reload_ns_data_comb(ii, jj, data_inst, lon_d, lat_d, grid_dict, var_dim[var],
+    ...     regrid_meth, iijj_ind, Dataset_lst, configd)
+    """
 #def reload_ns_data_comb(ii_in,jj_in, data_inst, nav_lon, nav_lat, grid_dict, n_dim_in,regrid_meth,iijj_ind,Dataset_lst,configd):        
     #Dataset_lst = [ss for ss in data_inst.keys()]      
     #nav_lon, nav_lat = lon_d[1], lat_d[1]
@@ -706,6 +1138,39 @@ def reload_pf_data_comb(data_inst,var,var_dim,ii,jj,nz,grid_dict,Dataset_lst,con
 
 
 def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
+    """
+    Regrid a secondary dataset onto the Dataset 1 grid, for the AMM15 / AMM7 pair.
+
+    If the two datasets share a configuration the data is returned unchanged.
+    Otherwise it is regridded by nearest neighbour (regrid_meth 1) or bilinear
+    interpolation (regrid_meth 2), using precomputed indices and weights. Needs
+    the first dataset's x0 and y0 thinning to be 0.
+
+    Parameters
+    ----------
+    regrid_params_in : tuple
+        (bilinear jj indices, bilinear ii indices, weights, nearest neighbour jj indices,
+        nearest neighbour ii indices) for this dataset.
+    regrid_meth : int
+        1 = nearest neighbour, 2 = bilinear.
+    thd : dict
+        Thinning options.
+    configd : dict
+        Configuration per dataset number.
+    th_d_ind : int
+        Dataset number being regridded.
+    dat_in : numpy.ma.MaskedArray
+        2D data on the dataset's own grid.
+
+    Returns
+    -------
+    numpy.ma.MaskedArray
+        Data on the Dataset 1 grid.
+
+    Example
+    -------
+    >>> map_data = regrid_2nd(regrid_params['Dataset 2'], regrid_meth, thd, configd, 2, tmp_map_data)
+    """
     start_regrid_timer = datetime.now()
 
     # if its the same as the first config, don't regrid
@@ -753,6 +1218,48 @@ def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
 
 def grad_horiz_ns_data(thd,grid_dict,ii, iijj_ind, ns_slice_dict, meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False,
                        grad_horiz_vert_wgt = False,Sec_regrid_slice = False):
+    """
+    Replace a north-south slice of data with its horizontal (along-slice) gradient, for each dataset.
+
+    Uses the model grid spacing (e2t, scaled by thinning) to turn differences into a
+    gradient per metre. Edge points that cannot be computed are masked.
+
+    Parameters
+    ----------
+    thd : dict
+        Thinning options.
+    grid_dict : dict
+        Grid metrics per dataset (e2t).
+    ii : int
+        Column of the slice on the Dataset 1 grid.
+    iijj_ind : dict
+        Matching i, j indices on each secondary dataset's grid.
+    ns_slice_dict : dict
+        Slice data from reload_ns_data_comb ('x', 'y', 'Sec Grid' and each 'Dataset N').
+    meth : int
+        0 for centred differences, 1 for forward differences.
+    abs_pre, abs_post : bool
+        Take the absolute value before / after the gradient.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        Return the difference only, without dividing by the grid spacing.
+    grad_horiz_vert_wgt : bool
+        Not used.
+    Sec_regrid_slice : bool
+        Operate on the slices on each secondary dataset's own grid ('Sec Grid').
+
+    Returns
+    -------
+    dict
+        ns_slice_dict, with the data replaced by its gradient.
+
+    Example
+    -------
+    >>> ns_slice_dict = grad_horiz_ns_data(thd, grid_dict, ii, iijj_ind, ns_slice_dict,
+    ...     meth=grad_meth, abs_pre=grad_abs_pre, abs_post=grad_abs_post,
+    ...     Sec_regrid_slice=Sec_regrid_slice)
+    """
     Dataset_lst = [ss for ss in ns_slice_dict.keys()] 
     Dataset_lst.remove('x')
     Dataset_lst.remove('y')
@@ -831,6 +1338,48 @@ def grad_horiz_ns_data(thd,grid_dict,ii, iijj_ind, ns_slice_dict, meth=0, abs_pr
 
 def grad_horiz_ew_data(thd,grid_dict,jj, iijj_ind, ew_slice_dict, meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False,
                        grad_horiz_vert_wgt = False,Sec_regrid_slice = False):
+    """
+    Replace an east-west slice of data with its horizontal (along-slice) gradient, for each dataset.
+
+    Uses the model grid spacing (e1t, scaled by thinning) to turn differences into a
+    gradient per metre. Edge points that cannot be computed are masked.
+
+    Parameters
+    ----------
+    thd : dict
+        Thinning options.
+    grid_dict : dict
+        Grid metrics per dataset (e1t).
+    jj : int
+        Row of the slice on the Dataset 1 grid.
+    iijj_ind : dict
+        Matching i, j indices on each secondary dataset's grid.
+    ew_slice_dict : dict
+        Slice data from reload_ew_data_comb ('x', 'y', 'Sec Grid' and each 'Dataset N').
+    meth : int
+        0 for centred differences, 1 for forward differences.
+    abs_pre, abs_post : bool
+        Take the absolute value before / after the gradient.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        Return the difference only, without dividing by the grid spacing.
+    grad_horiz_vert_wgt : bool
+        Not used.
+    Sec_regrid_slice : bool
+        Operate on the slices on each secondary dataset's own grid ('Sec Grid').
+
+    Returns
+    -------
+    dict
+        ew_slice_dict, with the data replaced by its gradient.
+
+    Example
+    -------
+    >>> ew_slice_dict = grad_horiz_ew_data(thd, grid_dict, jj, iijj_ind, ew_slice_dict,
+    ...     meth=grad_meth, abs_pre=grad_abs_pre, abs_post=grad_abs_post,
+    ...     Sec_regrid_slice=Sec_regrid_slice)
+    """
     Dataset_lst = [ss for ss in ew_slice_dict.keys()] 
     Dataset_lst.remove('x')
     Dataset_lst.remove('y')
@@ -902,6 +1451,37 @@ def grad_horiz_ew_data(thd,grid_dict,jj, iijj_ind, ew_slice_dict, meth=0, abs_pr
 
 
 def grad_vert_ns_data(ns_slice_dict, meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False,Sec_regrid_slice = False):
+    """
+    Replace a north-south slice of data with its vertical gradient, for each dataset.
+
+    The gradient is the change in data divided by the change in depth between levels
+    (the slice's 'y' values). Top/bottom levels that cannot be computed are masked.
+
+    Parameters
+    ----------
+    ns_slice_dict : dict
+        Slice data from reload_ns_data_comb ('x', 'y', 'Sec Grid' and each 'Dataset N').
+    meth : int
+        0 for centred differences, 1 for forward differences.
+    abs_pre, abs_post : bool
+        Take the absolute value before / after the gradient.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        Return the difference only, without dividing by the depth change.
+    Sec_regrid_slice : bool
+        Operate on the slices on each secondary dataset's own grid ('Sec Grid').
+
+    Returns
+    -------
+    dict
+        ns_slice_dict, with the data replaced by its vertical gradient.
+
+    Example
+    -------
+    >>> ns_slice_dict = grad_vert_ns_data(ns_slice_dict, meth=grad_meth, abs_pre=grad_abs_pre,
+    ...     abs_post=grad_abs_post, Sec_regrid_slice=Sec_regrid_slice)
+    """
     
     # meth = 0 is centred differnce, 1 = forward diff
 
@@ -970,6 +1550,37 @@ def grad_vert_ns_data(ns_slice_dict, meth=0, abs_pre = False, abs_post = False, 
 
 
 def grad_vert_ew_data(ew_slice_dict, meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False, Sec_regrid_slice = False):
+    """
+    Replace an east-west slice of data with its vertical gradient, for each dataset.
+
+    The gradient is the change in data divided by the change in depth between levels
+    (the slice's 'y' values). Top/bottom levels that cannot be computed are masked.
+
+    Parameters
+    ----------
+    ew_slice_dict : dict
+        Slice data from reload_ew_data_comb ('x', 'y', 'Sec Grid' and each 'Dataset N').
+    meth : int
+        0 for centred differences, 1 for forward differences.
+    abs_pre, abs_post : bool
+        Take the absolute value before / after the gradient.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        Return the difference only, without dividing by the depth change.
+    Sec_regrid_slice : bool
+        Operate on the slices on each secondary dataset's own grid ('Sec Grid').
+
+    Returns
+    -------
+    dict
+        ew_slice_dict, with the data replaced by its vertical gradient.
+
+    Example
+    -------
+    >>> ew_slice_dict = grad_vert_ew_data(ew_slice_dict, meth=grad_meth, abs_pre=grad_abs_pre,
+    ...     abs_post=grad_abs_post, Sec_regrid_slice=Sec_regrid_slice)
+    """
     
     # meth = 0 is centred differnce, 1 = forward diff
 
@@ -1039,6 +1650,35 @@ def grad_vert_ew_data(ew_slice_dict, meth=0, abs_pre = False, abs_post = False, 
 
 
 def grad_vert_hov_prof_data(hov_dat_dict, meth=0, abs_pre = False, abs_post = False, regrid_xy = False,dx_d_dx = False):
+    """
+    Replace Hovmoller or profile data with its vertical gradient, for each dataset.
+
+    The gradient is the change in data divided by the change in depth between levels.
+    Top/bottom levels that cannot be computed are masked.
+
+    Parameters
+    ----------
+    hov_dat_dict : dict
+        Hovmoller or profile data ('x', 'y' and each 'Dataset N').
+    meth : int
+        0 for centred differences, 1 for forward differences.
+    abs_pre, abs_post : bool
+        Take the absolute value before / after the gradient.
+    regrid_xy : bool
+        Not used.
+    dx_d_dx : bool
+        Return the difference only, without dividing by the depth change.
+
+    Returns
+    -------
+    dict
+        hov_dat_dict, with the data replaced by its vertical gradient.
+
+    Example
+    -------
+    >>> pf_dat_dict = grad_vert_hov_prof_data(pf_dat_dict, meth=grad_meth, abs_pre=grad_abs_pre,
+    ...     abs_post=grad_abs_post)
+    """
 
   
 
@@ -1092,6 +1732,31 @@ def grad_vert_hov_prof_data(hov_dat_dict, meth=0, abs_pre = False, abs_post = Fa
 
 
 def split_secdataset_proc(secdataset_proc, oper_lst):
+    """
+    Split a dataset selection string into dataset number(s) and the difference operator.
+
+    Accepts 'Dataset N' (a single dataset) or 'DatN<op>DatM' (a comparison, e.g.
+    'Dat2-Dat1'). Anything else prints an error and enters the debugger.
+
+    Parameters
+    ----------
+    secdataset_proc : str
+        Selection string, e.g. 'Dataset 2' or 'Dat2-Dat1'.
+    oper_lst : list of str
+        Operator characters, e.g. dataset_diff_oper_dict['oper_lst'].
+
+    Returns
+    -------
+    tmpdatasetnum_1, tmpdatasetnum_2 : str or None
+        Dataset numbers as strings (the second is None for a single dataset).
+    tmpdataset_oper : str or None
+        The operator character (None for a single dataset).
+
+    Example
+    -------
+    >>> split_secdataset_proc('Dat2-Dat1', ['-', '/', '%'])
+    ('2', '1', '-')
+    """
     # for a given secdataset_proc string in the format of:
     #   "Dataset 1" or "Dat1-Dat4"
     # return 
@@ -1131,6 +1796,26 @@ def split_secdataset_proc(secdataset_proc, oper_lst):
 
 
 def dataset_comp_func(dataset_1_in, dataset_2_in, method = None):
+    """
+    Compare two datasets, by difference, ratio or centred percentage difference.
+
+    Parameters
+    ----------
+    dataset_1_in, dataset_2_in : numpy.ndarray
+        Data to compare.
+    method : str, optional
+        '-' (default) for dataset_1 - dataset_2, '/' for the ratio, or '%' or
+        'centred_percentage_difference' for 100*(d1 - d2)/mean(d1, d2).
+
+    Returns
+    -------
+    numpy.ndarray
+        Result of the comparison.
+
+    Example
+    -------
+    >>> map_dat = dataset_comp_func(map_dat_dict['Dataset 1'], map_dat_dict['Dataset 2'], method='-')
+    """
     if method is None:
         out_dataset = dataset_1_in - dataset_2_in
     else:
