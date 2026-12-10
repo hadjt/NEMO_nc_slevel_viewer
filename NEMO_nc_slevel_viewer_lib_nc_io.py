@@ -341,7 +341,7 @@ def load_nn_amm7_amm15_wgt(tmpfname_out_amm7_amm15):
 
 
 def _ww3_lead_time_slice(lead_time_label):
-    """Return the positional time slice for a supported WW3 lead-time label."""
+    """Return the positional time slice through the tenth WW3 forecast day."""
     slices = {
         '-12': (1, 25),
         '-36': (1, 25),
@@ -351,6 +351,10 @@ def _ww3_lead_time_slice(lead_time_label):
         '084': (99, 123),
         '108': (123, 147),
         '132': (147, 171),
+        '156': (171, 195),
+        '180': (195, 219),
+        '204': (219, 243),
+        '228': (243, 267),
     }
     label = str(lead_time_label)
     try:
@@ -451,6 +455,55 @@ def _open_increment_mfdataset(file_names, reference_file, define_time):
     return xarr_data, np.array(dates), np.array(days_since_1970)
 
 
+def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
+                    do_all_WW3=False, tide_harm_d=None):
+    """Catalogue one open grid without changing its data or time coordinates.
+
+    Return all netCDF names, resolved dimensions, selectable variables and
+    variable dimensionalities. Forced dimensions are scoped by dataset and grid.
+    """
+    ncvar_names = list(xarr_data.variables)
+    x_dim, y_dim, z_dim, t_dim = load_nc_dims(xarr_data)
+    if force_dim_d is not None:
+        dataset_index = int(dataset_name[8:])
+        forced_dims = force_dim_d.get(dataset_index, {}).get(grid, {})
+        x_dim = forced_dims.get('x', x_dim)
+        y_dim = forced_dims.get('y', y_dim)
+        z_dim = forced_dims.get('z', z_dim)
+        t_dim = forced_dims.get('t', t_dim)
+
+    var_names = load_nc_var_name_list(
+        xarr_data, x_dim, y_dim, z_dim, t_dim, tide_harm_d=tide_harm_d,
+    )
+    if force_dim_d is not None and var_names[2].size == 0:
+        original_dims = load_nc_dims(xarr_data)
+        print('The dimensions have been forced for this dataset and grid with --forced_dim, '
+              'and no variables have been found. ',
+              'Perhaps check that you want to be forcing the dims for this dataset?')
+        print('%s; Grid: %s' % (dataset_name, grid))
+        print('original dims:', original_dims)
+        print('forced dims:', (x_dim, y_dim, z_dim, t_dim))
+        print('Consider specifying a particular dataset for forced_dim at the command line')
+        print('e.g. change --forced_dim U x x_grid_U y y_grid_U')
+        print('to')
+        print('e.g. change --forced_dim 1 U x x_grid_U y y_grid_U')
+        pdb.set_trace()
+
+    dimensions = {'t': t_dim, 'z': z_dim, 'y': y_dim, 'x': x_dim}
+    selectable_vars = var_names[2]
+    var_dimensions = var_names[6]
+    if grid == 'WW3':
+        wave_vars, _, var_dimensions = load_nc_var_name_list_WW3(
+            xarr_data, 'seapoint', t_dim,
+        )
+        standard_vars = ['hs', 'tp', 't0m1', 'dp', 'spr', 'uwnd', 'vwnd', 'ucur', 'vcur']
+        selectable_vars = [
+            name for name in wave_vars if do_all_WW3 or name in standard_vars
+        ]
+
+    return ncvar_names, dimensions, selectable_vars, var_dimensions
+
+
 def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, ld_lab_mat,ld_nctvar,
         force_dim_d = None,
         xarr_rename_master_dict=None,
@@ -483,7 +536,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
     force_dim_d : dict, optional
         Forced dimension names (see process_argparse_forced_dim).
     xarr_rename_master_dict : dict, optional
-        Variable renaming (see process_argparse_rename_var).
+        Variable renaming applied to every loaded lead time
+        (see process_argparse_rename_var).
     gr_1st : str
         Grid of the first dataset, default 'T'.
     do_addtimedim : bool, optional
@@ -519,7 +573,6 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
 
     do_addtimedim = True
 
-    WW3_var_lst = ['hs','tp','t0m1','dp','spr','uwnd','vwnd','ucur','vcur',]
     # NB xarr_dict is not passed back.
     
     import xarray
@@ -626,111 +679,35 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
             # where each variable has its own instance, and the first entry is what it will be renamed too, 
             # and the remaining entries are renamed. 
 
-            #xarr_rename_master_dict = None
             if xarr_rename_master_dict is not None:
-                
-                xarr_rename_dict = {}
-                tmp_cur_var = [ss for ss in xarr_dict[tmp_datstr][tmpgrid][-1].variables.keys() ]
-                for ss in tmp_cur_var: 
-                    if ss in xarr_rename_master_dict.keys():
-                        xarr_rename_dict[ss] = xarr_rename_master_dict[ss]
-                        #xarr_rename_dict[xarr_rename_master_dict[ss]] = ss
-                #pdb.set_trace()
-                if len(xarr_rename_dict)>0:
-                    xarr_dict[tmp_datstr][tmpgrid][-1] = xarr_dict[tmp_datstr][tmpgrid][-1].rename(xarr_rename_dict)
-                    if len(xarr_dict[tmp_datstr][tmpgrid]) > 1:
-                        print('Check coded for muliple lead times, and renamed variables.')
-                        pdb.set_trace()
-                #pdb.set_trace()
+                for tmpldi, dataset in enumerate(xarr_dict[tmp_datstr][tmpgrid]):
+                    xarr_rename_dict = {
+                        name: xarr_rename_master_dict[name]
+                        for name in dataset.variables
+                        if name in xarr_rename_master_dict
+                    }
+                    if xarr_rename_dict:
+                        xarr_dict[tmp_datstr][tmpgrid][tmpldi] = dataset.rename(
+                            xarr_rename_dict
+                        )
 
             
             init_timer.append((datetime.now(),'xarray open_mfdataset %s %s connected'%(tmp_datstr,tmpgrid)))
             print ('xarray open_mfdataset %s %s, Loaded'%(tmp_datstr,tmpgrid),datetime.now())
-            #pdb.set_trace()
-            ncvar_mat = [ss for ss in xarr_dict[tmp_datstr][tmpgrid][0].variables.keys()]
-            
-    
-            ncvar_d[tmp_datstr][tmpgrid] = ncvar_mat
-            tmp_x_dim, tmp_y_dim, tmp_z_dim, tmp_t_dim  = load_nc_dims(xarr_dict[tmp_datstr][tmpgrid][0]) #  find the names of the x, y, z and t dimensions.
-            #pdb.set_trace()
-
-
-            # If files have more than grid, with differing dimension for each, you can enforce the dimenson for each grid.
-            # For example, the SMHI BAL-MFC NRT system (BALMFCorig) hourly surface files have the T, U, V and T_inner grid in the same file. 
-            # Load the same file in for each grid:
-            # Nslvdev BALMFCorig NS01_SURF_2025020912_1-24H.nc 
-            # --files 1 U NS01_SURF_2025020912_1-24H.nc --files 1 V NS01_SURF_2025020912_1-24H.nc --files 1 Ti NS01_SURF_2025020912_1-24H.nc 
-            # .....   --th 1 dxy 
-            # and enforce which dimensions are used for the T, U, V and T_inner grid (x,y,z and T)
-            #--forced_dim U x x_grid_U y y_grid_U --forced_dim V x x_grid_V y y_grid_V --forced_dim T x x_grid_T y y_grid_T --forced_dim Ti x x_grid_T_inner y y_grid_T_inner
-            #
-            #
-            # force_dim_d_in = 
-            # {'U': {'x': 'x_grid_U', 'y': 'y_grid_U'}, 'V': {'x': 'x_grid_V', 'y': 'y_grid_V'}, 'T': {'x': 'x_grid_T', 'y': 'y_grid_T'}, 'x': {'x_grid_T_inner': 'y'}}
-            
-            if force_dim_d is not None:
-                #pdb.set_trace()
-                th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-                if th_d_ind in force_dim_d.keys():
-                    if tmpgrid in force_dim_d[th_d_ind].keys():
-                        if 'x' in force_dim_d[th_d_ind][tmpgrid].keys(): tmp_x_dim = force_dim_d[th_d_ind][tmpgrid]['x']
-                        if 'y' in force_dim_d[th_d_ind][tmpgrid].keys(): tmp_y_dim = force_dim_d[th_d_ind][tmpgrid]['y']
-                        if 'z' in force_dim_d[th_d_ind][tmpgrid].keys(): tmp_z_dim = force_dim_d[th_d_ind][tmpgrid]['z']
-                        if 't' in force_dim_d[th_d_ind][tmpgrid].keys(): tmp_t_dim = force_dim_d[th_d_ind][tmpgrid]['t']
-
-                
-            #if th_d_ind == 2:
-            #    pdb.set_trace()
-                #tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim = ('x_grid_T', 'y_grid_T', '', 'time_counter')
-                #tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim = ('x', 'y', '', 'time_counter')
-            tmp_var_names = load_nc_var_name_list(xarr_dict[tmp_datstr][tmpgrid][0], tmp_x_dim, tmp_y_dim, tmp_z_dim,tmp_t_dim, tide_harm_d = tide_harm_d)# find the variable names in the nc file # var_4d_mat, var_3d_mat, var_d[1]['T'], nvar4d, nvar3d, nvar, var_dim = 
-
-
-            if force_dim_d is not None:
-                if tmp_var_names[2].size == 0:
-                    original_dims = load_nc_dims(xarr_dict[tmp_datstr][tmpgrid][0]) #  find the names of the x, y, z and t dimensions.
-            
-                    print('The dimensions have been forced for this dataset and grid with --forced_dim, '
-                    'and no variables have been found. ',
-                    'Perhaps check that you want to be forcing the dims for this dataset?')
-                    print('%s; Grid: %s'%(tmp_datstr,tmpgrid))
-                    print('original dims:',original_dims)
-                    print('forced dims:',(tmp_x_dim, tmp_y_dim, tmp_z_dim, tmp_t_dim))
-                    print('Consider specifying a particular dataset for forced_dim at the command line')
-                    print('e.g. change --forced_dim U x x_grid_U y y_grid_U')
-                    print('to') 
-                    print('e.g. change --forced_dim 1 U x x_grid_U y y_grid_U')
-                    pdb.set_trace()
-                    
-
-            ncdim_d[tmp_datstr][tmpgrid]  = {}
-            ncdim_d[tmp_datstr][tmpgrid]['t'] = tmp_t_dim
-            ncdim_d[tmp_datstr][tmpgrid]['z'] = tmp_z_dim
-            ncdim_d[tmp_datstr][tmpgrid]['y'] = tmp_y_dim
-            ncdim_d[tmp_datstr][tmpgrid]['x'] = tmp_x_dim
-        
-            tmp_var_dim = tmp_var_names[6]
-            var_d[th_d_ind][tmpgrid] = tmp_var_names[2]
-
-            #if len(tmp_var_names[2]) == 0:
-            #    print("len(var_d[%i]['%s']) == 0"%(th_d_ind,tmpgrid))
-            #    pdb.set_trace()
-            #pdb.set_trace()
-
-            if tmpgrid == 'WW3':
-                tmp_WW3_var_mat,  WW3_nvar, tmp_var_dim = load_nc_var_name_list_WW3(xarr_dict[tmp_datstr][tmpgrid][0],'seapoint',tmp_t_dim)
-                if do_all_WW3:
-                    WW3_var_mat = [ss for ss in tmp_WW3_var_mat]
-                else:
-                    WW3_var_mat = [ss for ss in tmp_WW3_var_mat if ss in WW3_var_lst]
-                var_d[th_d_ind][tmpgrid] = WW3_var_mat
-                #pdb.set_trace()
-
-
-            
-            for ss in tmp_var_dim: var_dim[ss] = tmp_var_dim[ss]
-
-
+            (
+                ncvar_d[tmp_datstr][tmpgrid],
+                ncdim_d[tmp_datstr][tmpgrid],
+                var_d[th_d_ind][tmpgrid],
+                tmp_var_dim,
+            ) = _catalogue_grid(
+                xarr_dict[tmp_datstr][tmpgrid][0],
+                tmp_datstr,
+                tmpgrid,
+                force_dim_d=force_dim_d,
+                do_all_WW3=do_all_WW3,
+                tide_harm_d=tide_harm_d,
+            )
+            var_dim.update(tmp_var_dim)
             var_d[th_d_ind]['mat'] = np.append(var_d[th_d_ind]['mat'] , var_d[th_d_ind][tmpgrid])
     
     

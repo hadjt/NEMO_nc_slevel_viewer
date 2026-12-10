@@ -71,7 +71,7 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
     def load_ww3_dataset(lead_time_label):
         fname_dict = {"Dataset 1": {"WW3": ["waves.nc"]}}
         xarr_dict = nc_io.create_xarr_dict(fname_dict)
-        time_values = np.arange(180)
+        time_values = np.arange(267)
         dataset = xr.Dataset(
             {
                 "hs": (
@@ -132,6 +132,44 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         self.assertIn("votemper", ncvar_d["Dataset 1"]["T"])
         self.assertEqual(ncdim_d["Dataset 1"]["T"]["t"], "time_counter")
 
+    def test_variable_renaming_applies_to_every_lead_time(self):
+        fname_dict = {"Dataset 1": {"T": ["forecast.nc"]}}
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        dataset = self.make_dataset("time_counter")
+        dataset["temp"].values[1] = 2
+        dataset = dataset.assign_coords(time_counter=[0, 1])
+
+        with patch.object(
+            nc_io.xarray, "open_mfdataset",
+            side_effect=lambda files, **kwargs: kwargs["preprocess"](dataset.copy()),
+        ), patch.object(nc_io.pdb, "set_trace") as set_trace:
+            var_d, var_dim, var_grid, ncvar_d, _, _ = (
+                nc_io.connect_to_files_with_xarray(
+                    ["Dataset 1"], fname_dict, xarr_dict,
+                    2, [0, 1], ["012", "036"], "time_counter",
+                    xarr_rename_master_dict={
+                        "temp": "votemper", "absent_variable": "unused",
+                    },
+                )
+            )
+
+        self.assertEqual(len(xarr_dict["Dataset 1"]["T"]), 2)
+        for index, loaded in enumerate(xarr_dict["Dataset 1"]["T"]):
+            with self.subTest(lead_time=index):
+                self.assertIn("votemper", loaded.data_vars)
+                self.assertNotIn("temp", loaded.data_vars)
+                self.assertNotIn("unused", loaded.data_vars)
+                xr.testing.assert_equal(
+                    loaded["votemper"],
+                    dataset["temp"].isel(time_counter=slice(index, index + 1)).rename("votemper"),
+                )
+        np.testing.assert_array_equal(var_d[1]["T"], ["votemper"])
+        self.assertEqual(var_dim, {"votemper": 4})
+        self.assertEqual(var_grid["Dataset 1"], {"votemper": ["T"]})
+        self.assertIn("votemper", ncvar_d["Dataset 1"]["T"])
+        self.assertNotIn("temp", ncvar_d["Dataset 1"]["T"])
+        set_trace.assert_not_called()
+
     def test_increment_grid_uses_and_applies_extracted_time_coordinates(self):
         fname_dict = {
             "Dataset 1": {
@@ -176,6 +214,102 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
             extract_time.call_args[1]["curr_define_time_dict"],
             [None, 24],
         )
+
+    def test_forced_dimensions_apply_only_to_selected_dataset_and_grid(self):
+        fname_dict = {
+            "Dataset 1": {"T": ["temperature.nc"], "U": ["velocity.nc"]},
+            "Dataset 2": {"U": ["other_velocity.nc"]},
+        }
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        datasets = {
+            "temperature.nc": self.make_dataset("time_counter"),
+            "velocity.nc": self.make_dataset("time_counter").rename(
+                {"x": "custom_x", "y": "custom_y", "deptht": "custom_z"}
+            ),
+            "other_velocity.nc": self.make_dataset("time_counter"),
+        }
+
+        with patch.object(
+            nc_io.xarray, "open_mfdataset",
+            side_effect=lambda files, **kwargs: datasets[files[0]].copy(),
+        ):
+            var_d, var_dim, var_grid, ncvar_d, ncdim_d, _ = (
+                nc_io.connect_to_files_with_xarray(
+                    list(fname_dict), fname_dict, xarr_dict,
+                    0, None, None, "time_counter",
+                    force_dim_d={
+                        1: {"U": {
+                            "x": "custom_x", "y": "custom_y", "z": "custom_z",
+                        }}
+                    },
+                )
+            )
+
+        self.assertEqual(
+            ncdim_d["Dataset 1"]["U"],
+            {"x": "custom_x", "y": "custom_y", "z": "custom_z", "t": "time_counter"},
+        )
+        for dataset, grid in (("Dataset 1", "T"), ("Dataset 2", "U")):
+            self.assertEqual(
+                ncdim_d[dataset][grid],
+                {"x": "x", "y": "y", "z": "deptht", "t": "time_counter"},
+            )
+        np.testing.assert_array_equal(var_d[1]["U"], ["temp"])
+        self.assertEqual(var_dim["temp"], 4)
+        self.assertIn("temp", ncvar_d["Dataset 1"]["U"])
+        self.assertEqual(var_grid["Dataset 1"]["temp"], ["T", "U"])
+
+    def test_shared_variables_keep_grid_order_and_combined_catalogue(self):
+        fname_dict = {"Dataset 1": {"T": ["temperature.nc"], "U": ["velocity.nc"]}}
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        temperature = self.make_dataset("time_counter")
+        velocity = temperature.assign(
+            current=(("time_counter", "y", "x"), np.ones((2, 2, 2)))
+        )
+        with patch.object(
+            nc_io.xarray, "open_mfdataset", side_effect=[temperature, velocity]
+        ):
+            var_d, var_dim, var_grid, _, _, _ = nc_io.connect_to_files_with_xarray(
+                ["Dataset 1"], fname_dict, xarr_dict,
+                0, None, None, "time_counter",
+            )
+
+        self.assertEqual(
+            var_grid["Dataset 1"], {"temp": ["T", "U"], "current": ["U"]}
+        )
+        np.testing.assert_array_equal(var_d[1]["mat"], ["temp", "temp", "current"])
+        self.assertEqual(var_dim, {"temp": 4, "current": 3})
+
+    def test_ww3_catalogue_filters_variables_unless_all_requested(self):
+        dataset = xr.Dataset(
+            {
+                name: (("time", "seapoint"), np.ones((25, 2)))
+                for name in ("hs", "tp", "extra_wave")
+            },
+            coords={"time": np.arange(25), "seapoint": np.arange(2)},
+        )
+        for include_all in (False, True):
+            with self.subTest(do_all_WW3=include_all):
+                fname_dict = {"Dataset 1": {"WW3": ["waves.nc"]}}
+                xarr_dict = nc_io.create_xarr_dict(fname_dict)
+                with patch.object(
+                    nc_io.xarray, "open_mfdataset",
+                    side_effect=lambda files, **kwargs: kwargs["preprocess"](dataset),
+                ):
+                    var_d, var_dim, var_grid, ncvar_d, ncdim_d, _ = (
+                        nc_io.connect_to_files_with_xarray(
+                            ["Dataset 1"], fname_dict, xarr_dict,
+                            0, None, None, "time",
+                            do_all_WW3=include_all,
+                        )
+                    )
+                expected = ["hs", "tp", "extra_wave"] if include_all else ["hs", "tp"]
+                self.assertEqual(var_d[1]["WW3"], expected)
+                np.testing.assert_array_equal(var_d[1]["mat"], expected)
+                self.assertEqual(var_grid["Dataset 1"], {name: ["WW3"] for name in expected})
+                self.assertIn("extra_wave", ncvar_d["Dataset 1"]["WW3"])
+                self.assertEqual(var_dim, {"hs": 3, "tp": 3, "extra_wave": 3})
+                self.assertEqual(ncdim_d["Dataset 1"]["WW3"]["t"], "time")
 
     def test_increment_grid_allows_default_time_definition(self):
         fname_dict = {
@@ -360,6 +494,10 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
             "084": (99, 123),
             "108": (123, 147),
             "132": (147, 171),
+            "156": (171, 195),
+            "180": (195, 219),
+            "204": (219, 243),
+            "228": (243, 267),
         }
 
         for label, (start, stop) in expected_slices.items():
