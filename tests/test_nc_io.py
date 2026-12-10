@@ -284,6 +284,27 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
             np.testing.assert_array_equal(
                 loaded.coords["t"].values, expected_times
             )
+            dates, days_since_1970, count, ti, calendar = (
+                nc_io.extract_time_from_xarr(
+                    [loaded],
+                    increment_paths[0],
+                    "time_counter",
+                    "t",
+                    "20261206",
+                    "%Y%m%d",
+                    0,
+                    False,
+                )
+            )
+            self.assertEqual(
+                list(dates), [datetime(2026, 12, 5), datetime(2026, 12, 6)]
+            )
+            np.testing.assert_array_equal(
+                days_since_1970,
+                (expected_times - np.datetime64("1970-01-01"))
+                / np.timedelta64(1, "D"),
+            )
+            self.assertEqual((count, ti, calendar), (2, 1, "greg"))
             loaded.close()
             xarr_dict["Dataset 1"]["T"][0].close()
 
@@ -313,6 +334,21 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
             xarr_dict["Dataset 1"]["I"][0].coords["t"].values,
             expected_times,
         )
+        dates, _, count, _, _ = nc_io.extract_time_from_xarr(
+            xarr_dict["Dataset 1"]["I"],
+            "increment_1.nc",
+            "time_counter",
+            "t",
+            None,
+            "%Y%m%d",
+            0,
+            False,
+        )
+        self.assertEqual(
+            list(dates),
+            [datetime(2026, 12, 1), datetime(2026, 12, 1, 12)],
+        )
+        self.assertEqual(count, 2)
 
     def test_ww3_lead_time_labels_select_expected_time_slices(self):
         expected_slices = {

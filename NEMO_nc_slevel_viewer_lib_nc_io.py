@@ -1799,8 +1799,14 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
 
 
 
-    #if both time and time_counter used, (as in increments), use time_counter
-    if ('time' in xarr_dict_in[0].variables.keys()) & ('time_counter' in xarr_dict_in[0].variables.keys()):
+    # Increment loading resolves dates onto t; time_counter may still be zeros.
+    if (
+        t_dim == 't'
+        and t_dim in xarr_dict_in[0].coords
+        and np.issubdtype(xarr_dict_in[0].coords[t_dim].dtype, np.datetime64)
+    ):
+        time_varname = t_dim
+    elif ('time' in xarr_dict_in[0].variables.keys()) & ('time_counter' in xarr_dict_in[0].variables.keys()):
         time_varname = 'time_counter'
     else:
         time_varname = time_varname_in
