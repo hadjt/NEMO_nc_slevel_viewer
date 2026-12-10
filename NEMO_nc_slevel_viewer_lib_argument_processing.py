@@ -931,9 +931,9 @@ def process_argparse_define_time(args, dataset_lst, fname_dict):
                 print('\n\n')
                 print('Argument error: --define_time given as %s, so not implemented'%tmpfdimlst)
                 print('must be of the format:')
-                print('    --define_time 20220101T000000 to apply to all datasets and grid or')
-                print('    --define_time 1 20220101T000000 to apply to all grids of a given datasets')
-                print('    --define_time 1 T 20220101T000000 to apply to a specific grids and datasets')
+                print('    --define_time 20220101000000 24 to apply to all datasets and grids')
+                print('    --define_time 1 20220101000000 24 to apply to all grids of one dataset')
+                print('    --define_time 1 T 20220101000000 24 to apply to one dataset and grid')
                 pdb.set_trace()
 
 

@@ -2,11 +2,13 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import xarray as xr
 
+import NEMO_nc_slevel_viewer_lib_argument_processing as arg_processing
 import NEMO_nc_slevel_viewer_lib_nc_io as nc_io
 
 
@@ -287,9 +289,18 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
 
     def test_increment_grid_uses_define_time_when_yyyymmdd_values_are_invalid(self):
         increment_dataset = self.make_increment_dataset([20261305, 20261306])
-        define_time_dict = {
-            "Dataset 1": {"T": (datetime(2026, 12, 1), 12)}
+        fname_dict = {
+            "Dataset 1": {
+                "T": ["temperature.nc"],
+                "I": ["increment_1.nc", "increment_2.nc"],
+            }
         }
+        args = SimpleNamespace(
+            define_time=[["1", "T", "20261201000000", "12"]]
+        )
+        define_time_dict = arg_processing.process_argparse_define_time(
+            args, ["Dataset 1"], fname_dict
+        )
 
         xarr_dict, _ = self.load_increment_dataset(
             increment_dataset, define_time_dict
