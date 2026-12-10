@@ -598,7 +598,26 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                 ######################################################################
                 
                 tmp_xarr_data = xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid],combine='nested', concat_dim='t', parallel = True)
-                tmp_T_time_datetime,tmp_T_time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr([tmp_xarr_data],fname_dict['Dataset 1'][gr_1st][0],'time_counter','time_counter',None,'%Y%m%d',1,False, curr_define_time_dict = define_time_dict['Dataset 1'][gr_1st])
+                curr_define_time_dict = None
+                if define_time_dict is not None:
+                    curr_define_time_dict = define_time_dict.get('Dataset 1', {}).get(gr_1st)
+                (
+                    tmp_T_time_datetime,
+                    tmp_T_time_datetime_since_1970,
+                    ntime,
+                    ti,
+                    nctime_calendar_type,
+                ) = extract_time_from_xarr(
+                    [tmp_xarr_data],
+                    fname_dict['Dataset 1'][gr_1st][0],
+                    'time_counter',
+                    'time_counter',
+                    None,
+                    '%Y%m%d',
+                    1,
+                    False,
+                    curr_define_time_dict=curr_define_time_dict,
+                )
                 if tmp_T_time_datetime.size == len(fname_dict[tmp_datstr][tmpgrid]):
                     inc_T_time_datetime = tmp_T_time_datetime
                     inc_T_time_datetime_since_1970 = tmp_T_time_datetime_since_1970
@@ -609,7 +628,7 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                 time_d[tmp_datstr][tmpgrid]['datetime'] = np.array(inc_T_time_datetime)
                 time_d[tmp_datstr][tmpgrid]['datetime_since_1970'] = np.array(tmp_T_time_datetime_since_1970)
                 
-                tmp_xarr_data.assign_coords(t = time_d[tmp_datstr][tmpgrid]['datetime'])
+                tmp_xarr_data = tmp_xarr_data.assign_coords(t = time_d[tmp_datstr][tmpgrid]['datetime'])
                 xarr_dict[tmp_datstr][tmpgrid].append(tmp_xarr_data)
 
 

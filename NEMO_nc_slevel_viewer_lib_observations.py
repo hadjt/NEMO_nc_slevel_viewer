@@ -80,8 +80,12 @@ def Obs_set_empty_dict(Obs_fname):
                     else:   
 
                         JULD_REFERENCE_fmt = '%Y%m%d%H%M%S'
-                        if rootgrp_obs.variables['JULD_REFERENCE'].Conventions == "YYYYMMDDHHMMSS":
-                            JULD_REFERENCE_fmt = '%Y%m%d%H%M%S'
+                        if 'Conventions' in rootgrp_obs.variables['JULD_REFERENCE'].ncattrs():
+                            if rootgrp_obs.variables['JULD_REFERENCE'].Conventions == "YYYYMMDDHHMMSS":
+                                JULD_REFERENCE_fmt = '%Y%m%d%H%M%S'
+                        elif 'long_name' in rootgrp_obs.variables['JULD_REFERENCE'].ncattrs():
+                            if 'YYYYMMDDHHMMSS' in rootgrp_obs.variables['JULD_REFERENCE'].long_name:
+                                JULD_REFERENCE_fmt = '%Y%m%d%H%M%S'
                         tmpObs_JULD_REFERENCE = datetime.strptime(JULD_REFERENCE_str,JULD_REFERENCE_fmt)
                 except:
                     print('problem with Obs_set_empty_dict, reading JULD_REFERENCE')
