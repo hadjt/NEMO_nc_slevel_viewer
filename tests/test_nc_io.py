@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
@@ -15,6 +17,39 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         return xr.Dataset(
             {"temp": (dimensions, np.ones(shape))},
         )
+
+    @staticmethod
+    def load_ww3_dataset(lead_time_label):
+        fname_dict = {"Dataset 1": {"WW3": ["waves.nc"]}}
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        time_values = np.arange(180)
+        dataset = xr.Dataset(
+            {
+                "hs": (
+                    ("time", "seapoint"),
+                    np.tile(time_values[:, np.newaxis], (1, 2)),
+                )
+            },
+            coords={"time": time_values, "seapoint": np.arange(2)},
+        )
+
+        def open_dataset(_files, **kwargs):
+            return kwargs["preprocess"](dataset.copy())
+
+        with patch.object(
+            nc_io.xarray, "open_mfdataset", side_effect=open_dataset
+        ):
+            result = nc_io.connect_to_files_with_xarray(
+                ["Dataset 1"],
+                fname_dict,
+                xarr_dict,
+                1,
+                np.array([0]),
+                np.array([lead_time_label]),
+                "time",
+            )
+
+        return xarr_dict["Dataset 1"]["WW3"][0], result
 
     def test_standard_grid_adds_missing_time_dimension_and_catalogues_renamed_var(self):
         fname_dict = {"Dataset 1": {"T": ["surface.nc"]}}
@@ -135,6 +170,90 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         np.testing.assert_array_equal(
             xarr_dict["Dataset 1"]["I"][0].coords["t"].values, expected_times
         )
+
+    def test_ww3_lead_time_labels_select_expected_time_slices(self):
+        expected_slices = {
+            "-12": (1, 25),
+            "-36": (1, 25),
+            "012": (26, 50),
+            "036": (50, 74),
+            "060": (74, 98),
+            "084": (99, 123),
+            "108": (123, 147),
+            "132": (147, 171),
+        }
+
+        for label, (start, stop) in expected_slices.items():
+            with self.subTest(lead_time_label=label):
+                loaded, result = self.load_ww3_dataset(label)
+                np.testing.assert_array_equal(
+                    loaded.time.values, np.arange(start, stop)
+                )
+                self.assertIn("hs", result[0][1]["WW3"])
+                self.assertEqual(result[1]["hs"], 3)
+
+    def test_ww3_removes_shared_midnight_before_combining_daily_files(self):
+        first_day_times = np.arange(
+            np.datetime64("2001-01-01T00"),
+            np.datetime64("2001-01-02T01"),
+            np.timedelta64(1, "h"),
+        )
+        second_day_times = np.arange(
+            np.datetime64("2001-01-02T00"),
+            np.datetime64("2001-01-03T01"),
+            np.timedelta64(1, "h"),
+        )
+
+        with TemporaryDirectory() as directory:
+            file_paths = []
+            for index, times in enumerate((first_day_times, second_day_times)):
+                dataset = xr.Dataset(
+                    {
+                        "hs": (
+                            ("time", "seapoint"),
+                            np.ones((times.size, 2)),
+                        )
+                    },
+                    coords={"time": times, "seapoint": np.arange(2)},
+                )
+                file_path = Path(directory) / f"ww3_day_{index}.nc"
+                dataset.to_netcdf(file_path)
+                dataset.close()
+                file_paths.append(str(file_path))
+
+            fname_dict = {"Dataset 1": {"WW3": file_paths}}
+            xarr_dict = nc_io.create_xarr_dict(fname_dict)
+            nc_io.connect_to_files_with_xarray(
+                ["Dataset 1"],
+                fname_dict,
+                xarr_dict,
+                0,
+                None,
+                None,
+                "time",
+            )
+            loaded = xarr_dict["Dataset 1"]["WW3"][0]
+
+            expected_times = np.concatenate(
+                (first_day_times[1:], second_day_times[1:])
+            )
+            np.testing.assert_array_equal(loaded.time.values, expected_times)
+            self.assertEqual(
+                np.count_nonzero(
+                    loaded.time.values == np.datetime64("2001-01-02T00")
+                ),
+                1,
+            )
+            loaded.close()
+
+    def test_ww3_unsupported_lead_time_label_raises_without_debugger(self):
+        with patch.object(nc_io.pdb, "set_trace") as set_trace:
+            with self.assertRaisesRegex(
+                ValueError, "Unsupported WW3 lead-time label: '024'"
+            ):
+                self.load_ww3_dataset("024")
+
+        set_trace.assert_not_called()
 
 
 if __name__ == "__main__":

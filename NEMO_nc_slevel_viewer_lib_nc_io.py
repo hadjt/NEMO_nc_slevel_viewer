@@ -340,6 +340,43 @@ def load_nn_amm7_amm15_wgt(tmpfname_out_amm7_amm15):
     return amm7_amm15_dict
 
 
+def _ww3_lead_time_slice(lead_time_label):
+    """Return the positional time slice for a supported WW3 lead-time label."""
+    slices = {
+        '-12': (1, 25),
+        '-36': (1, 25),
+        '012': (26, 50),
+        '036': (50, 74),
+        '060': (74, 98),
+        '084': (99, 123),
+        '108': (123, 147),
+        '132': (147, 171),
+    }
+    label = str(lead_time_label)
+    try:
+        start, stop = slices[label]
+    except KeyError:
+        raise ValueError(
+            f"Unsupported WW3 lead-time label: {label!r}"
+        ) from None
+    return slice(start, stop)
+
+
+def _open_ww3_mfdataset(file_names, lead_time_label=None):
+    """Open WW3 files after removing overlapping midnight records."""
+    time_slice = (
+        slice(1, 25)
+        if lead_time_label is None
+        else _ww3_lead_time_slice(lead_time_label)
+    )
+    return xarray.open_mfdataset(
+        file_names,
+        combine='by_coords',
+        parallel=True,
+        preprocess=lambda ds: ds[{'time': time_slice}],
+    )
+
+
 def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, ld_lab_mat,ld_nctvar,
         force_dim_d = None,
         xarr_rename_master_dict=None,
@@ -423,7 +460,6 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
     ncvar_d = {}
     ncdim_d = {}
     time_d = {}
-    WW3_ld_nctvar = 'time'
     init_timer = []
     # open file list with xarray
     #xarr_dict = {}
@@ -461,8 +497,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                     # if loading in many daily files, there will be repeated hours, so, only load the last 24 hours of the files. 
                     if tmpgrid == 'WW3':
                         xarr_dict[tmp_datstr][tmpgrid].append(
-                            xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                            combine='by_coords',parallel = True, preprocess=lambda ds: ds[{WW3_ld_nctvar:slice(1,24+1)}]))    
+                            _open_ww3_mfdataset(fname_dict[tmp_datstr][tmpgrid])
+                        )
                     else:
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
@@ -552,30 +588,12 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                     ###WW3 time ncvar name
                     for li,(ldi,ldilab) in enumerate(zip(ldi_ind_mat, ld_lab_mat)): 
                         if tmpgrid == 'WW3':
-                            #xarr_dict[tmp_datstr][tmpgrid].append(
-                            #xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                            #combine='by_coords',parallel = True, preprocess=lambda ds: ds[{WW3_ld_nctvar:slice(1,24+1)}]))    
-                            if ldilab in ['-12','-36']:
-                                WW3_ldi0, WW3_ldi1 = 1,25
-                            elif ldilab  == '012':
-                                WW3_ldi0, WW3_ldi1 = 26,50
-                            elif ldilab  == '036':
-                                WW3_ldi0, WW3_ldi1 = 50,74
-                            elif ldilab  == '060':
-                                WW3_ldi0, WW3_ldi1 = 74,98
-                            elif ldilab  == '084':
-                                WW3_ldi0, WW3_ldi1 = 99,123
-                            elif ldilab  == '108':
-                                WW3_ldi0, WW3_ldi1 = 123,147
-                            elif ldilab  == '132':
-                                WW3_ldi0, WW3_ldi1 = 147,171
-                            else:
-                                pdb.set_trace()
-                                WW3_ldi0, WW3_ldi1 = 1,25
-
                             xarr_dict[tmp_datstr][tmpgrid].append(
-                            xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                            combine='by_coords',parallel = True, preprocess=lambda ds: ds[{WW3_ld_nctvar:slice(WW3_ldi0, WW3_ldi1)}]))    
+                                _open_ww3_mfdataset(
+                                    fname_dict[tmp_datstr][tmpgrid],
+                                    lead_time_label=ldilab,
+                                )
+                            )
                         else:
                             #print(li,(ldi,ldilab))
                             xarr_dict[tmp_datstr][tmpgrid].append(
