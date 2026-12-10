@@ -132,6 +132,27 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         self.assertIn("votemper", ncvar_d["Dataset 1"]["T"])
         self.assertEqual(ncdim_d["Dataset 1"]["T"]["t"], "time_counter")
 
+    def test_invalid_lead_time_lists_raise_before_opening_files(self):
+        cases = [
+            (None, ["012"], "must both be provided"),
+            ([0], None, "must both be provided"),
+            ([], [], "must not be empty"),
+            ([0, 1], ["012"], "must have the same length"),
+            ([0], ["012", "036"], "must have the same length"),
+        ]
+        for indices, labels, message in cases:
+            with self.subTest(indices=indices, labels=labels):
+                fname_dict = {"Dataset 1": {"T": ["forecast.nc"]}}
+                xarr_dict = nc_io.create_xarr_dict(fname_dict)
+                with patch.object(nc_io.xarray, "open_mfdataset") as open_files:
+                    with self.assertRaisesRegex(ValueError, message):
+                        nc_io.connect_to_files_with_xarray(
+                            ["Dataset 1"], fname_dict, xarr_dict,
+                            2, indices, labels, "time_counter",
+                        )
+                open_files.assert_not_called()
+                self.assertEqual(xarr_dict["Dataset 1"]["T"], [])
+
     def test_variable_renaming_applies_to_every_lead_time(self):
         fname_dict = {"Dataset 1": {"T": ["forecast.nc"]}}
         xarr_dict = nc_io.create_xarr_dict(fname_dict)
@@ -258,6 +279,51 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         self.assertEqual(var_dim["temp"], 4)
         self.assertIn("temp", ncvar_d["Dataset 1"]["U"])
         self.assertEqual(var_grid["Dataset 1"]["temp"], ["T", "U"])
+
+    def test_invalid_forced_dimensions_raise_without_debugger(self):
+        fname_dict = {"Dataset 1": {"T": ["temperature.nc"]}}
+        xarr_dict = nc_io.create_xarr_dict(fname_dict)
+        with patch.object(
+            nc_io.xarray, "open_mfdataset",
+            return_value=self.make_dataset("time_counter"),
+        ), patch.object(nc_io.pdb, "set_trace") as set_trace:
+            with self.assertRaisesRegex(
+                ValueError, "Dataset 1; Grid: T.*missing_x"
+            ) as error:
+                nc_io.connect_to_files_with_xarray(
+                    ["Dataset 1"], fname_dict, xarr_dict,
+                    0, None, None, "time_counter",
+                    force_dim_d={1: {"T": {"x": "missing_x"}}},
+                )
+        self.assertIn("original dims:", str(error.exception))
+        self.assertIn("--forced_dim", str(error.exception))
+        set_trace.assert_not_called()
+
+    def test_forced_dimensions_on_another_grid_do_not_trigger_debugger(self):
+        dataset = xr.Dataset(
+            {"hs": (("time", "seapoint"), np.ones((25, 2)))},
+            coords={"time": np.arange(25), "seapoint": np.arange(2)},
+        )
+        with patch.object(nc_io.pdb, "set_trace") as set_trace:
+            _, _, names, _ = nc_io._catalogue_grid(
+                dataset, "Dataset 1", "WW3",
+                force_dim_d={1: {"T": {"x": "custom_x"}}},
+            )
+        self.assertEqual(names, ["hs"])
+        set_trace.assert_not_called()
+
+    def test_ww3_forced_time_dimension_uses_wave_catalogue(self):
+        dataset = xr.Dataset(
+            {"hs": (("forecast_time", "seapoint"), np.ones((25, 2)))},
+        )
+        with patch.object(nc_io.pdb, "set_trace") as set_trace:
+            _, dimensions, names, _ = nc_io._catalogue_grid(
+                dataset, "Dataset 1", "WW3",
+                force_dim_d={1: {"WW3": {"t": "forecast_time"}}},
+            )
+        self.assertEqual(dimensions["t"], "forecast_time")
+        self.assertEqual(names, ["hs"])
+        set_trace.assert_not_called()
 
     def test_shared_variables_keep_grid_order_and_combined_catalogue(self):
         fname_dict = {"Dataset 1": {"T": ["temperature.nc"], "U": ["velocity.nc"]}}

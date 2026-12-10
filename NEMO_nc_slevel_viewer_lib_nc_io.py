@@ -464,6 +464,7 @@ def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
     """
     ncvar_names = list(xarr_data.variables)
     x_dim, y_dim, z_dim, t_dim = load_nc_dims(xarr_data)
+    forced_dims = {}
     if force_dim_d is not None:
         dataset_index = int(dataset_name[8:])
         forced_dims = force_dim_d.get(dataset_index, {}).get(grid, {})
@@ -475,31 +476,28 @@ def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
     var_names = load_nc_var_name_list(
         xarr_data, x_dim, y_dim, z_dim, t_dim, tide_harm_d=tide_harm_d,
     )
-    if force_dim_d is not None and var_names[2].size == 0:
-        original_dims = load_nc_dims(xarr_data)
-        print('The dimensions have been forced for this dataset and grid with --forced_dim, '
-              'and no variables have been found. ',
-              'Perhaps check that you want to be forcing the dims for this dataset?')
-        print('%s; Grid: %s' % (dataset_name, grid))
-        print('original dims:', original_dims)
-        print('forced dims:', (x_dim, y_dim, z_dim, t_dim))
-        print('Consider specifying a particular dataset for forced_dim at the command line')
-        print('e.g. change --forced_dim U x x_grid_U y y_grid_U')
-        print('to')
-        print('e.g. change --forced_dim 1 U x x_grid_U y y_grid_U')
-        pdb.set_trace()
-
     dimensions = {'t': t_dim, 'z': z_dim, 'y': y_dim, 'x': x_dim}
     selectable_vars = var_names[2]
+    candidate_vars = selectable_vars
     var_dimensions = var_names[6]
     if grid == 'WW3':
         wave_vars, _, var_dimensions = load_nc_var_name_list_WW3(
             xarr_data, 'seapoint', t_dim,
         )
+        candidate_vars = wave_vars
         standard_vars = ['hs', 'tp', 't0m1', 'dp', 'spr', 'uwnd', 'vwnd', 'ucur', 'vcur']
         selectable_vars = [
             name for name in wave_vars if do_all_WW3 or name in standard_vars
         ]
+
+    if forced_dims and len(candidate_vars) == 0:
+        raise ValueError(
+            f"{dataset_name}; Grid: {grid}: no variables found with --forced_dim. "
+            f"original dims: {load_nc_dims(xarr_data)!r}; "
+            f"forced dims: {(x_dim, y_dim, z_dim, t_dim)!r}. "
+            "Check the dimension names and scope --forced_dim to the intended "
+            "dataset and grid, e.g. --forced_dim 1 U x x_grid_U y y_grid_U."
+        )
 
     return ncvar_names, dimensions, selectable_vars, var_dimensions
 
@@ -532,7 +530,9 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         filled in place.
     nldi, ldi_ind_mat, ld_lab_mat, ld_nctvar
         Options for loading the files in a given way (index/label of the
-        variables and the time variable to use).
+        variables and the time variable to use). When nldi is nonzero and
+        non-increment grids are loaded, index and label lists must both be
+        provided, nonempty and of equal length.
     force_dim_d : dict, optional
         Forced dimension names (see process_argparse_forced_dim).
     xarr_rename_master_dict : dict, optional
@@ -562,6 +562,13 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
     time_d : dict
         Time information per dataset and grid.
 
+    Raises
+    ------
+    ValueError
+        Lead-time index or label lists are missing, empty or unequal in length
+        when selection is required, or explicitly forced dimensions yield no
+        matching variables for the selected dataset and grid.
+
     Example
     -------
     >>> var_d, var_dim, var_grid, ncvar_d, ncdim_d, time_d = connect_to_files_with_xarray(
@@ -569,6 +576,20 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
     ...     force_dim_d=force_dim_d, xarr_rename_master_dict=xarr_rename_master_dict,
     ...     gr_1st=gr_1st, define_time_dict=define_time_dict, tide_harm_d=tide_harm_d)
     """
+    if nldi != 0 and any(
+        grid not in ('I', 'In', 'Ic')
+        for dataset_name in Dataset_lst
+        for grid in xarr_dict[dataset_name]
+    ):
+        if ldi_ind_mat is None or ld_lab_mat is None:
+            raise ValueError(
+                "Lead-time index and label lists must both be provided when selecting lead times."
+            )
+        if len(ldi_ind_mat) != len(ld_lab_mat):
+            raise ValueError("Lead-time index and label lists must have the same length.")
+        if len(ldi_ind_mat) == 0:
+            raise ValueError("Lead-time index and label lists must not be empty.")
+
     # connect to files with xarray, and create dictionaries with vars, dims, grids, time etc. 
 
     do_addtimedim = True
