@@ -10,9 +10,19 @@ import xarray as xr
 
 import NEMO_nc_slevel_viewer_lib_argument_processing as arg_processing
 import NEMO_nc_slevel_viewer_lib_nc_io as nc_io
+from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
 
 
 class ConnectToFilesWithXarrayTests(unittest.TestCase):
+    def test_cli_help_formats_date_directives(self):
+        parser = arg_processing.load_NEMO_nc_viewer_parser(
+            load_nemo_slice_zlev_helptext()
+        )
+        help_text = parser.format_help()
+        self.assertIn("%Y%m%d", help_text)
+        self.assertIn("%Y%m%d%H%M%S", help_text)
+        self.assertIn("--files", help_text)
+
     @staticmethod
     def make_dataset(time_dimension):
         dimensions = (time_dimension, "deptht", "y", "x")

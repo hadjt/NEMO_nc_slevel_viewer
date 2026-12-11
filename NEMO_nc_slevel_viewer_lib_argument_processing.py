@@ -71,14 +71,19 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
 
 
-    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid. Requires: int(dataset number), str(grid), str(path to files)')
-    parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of other datasets. Requires: int(dataset number), str(config)')
-    parser.add_argument('--th', action='append', nargs='+',help = 'Thinning dataset options. Requires: int(dataset number), str(grid), str(thinning option), int(thinning value)')
-    parser.add_argument('--datlabs', action='append', nargs='+',help = 'Label for dataset. Requires: int(dataset number), str(grid), str(Dataset label)')
+    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), str(grid), str(path to files). e.g. --files 1 U "/path/*U.nc"')
+    parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of another dataset (the positional config is dataset 1), e.g. --configs 2 AMM7. Requires: int(dataset number), str(config). Configs: AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT, ORCA12, GCOAST, AMM7CMEMS, AMM15CMEMS...')
+    parser.add_argument('--th', action='append', nargs='+',help = 'Thinning, subsetting and cut-out options. Requires: [int(dataset number)] str(option) value; dataset 1 settings apply to all datasets unless overridden. '
+                        'Options: dxy/dx/dy (every nth point), df/f0/f1 (file step, first, last), x0/x1/y0/y1 (index range), '
+                        'cutx0/cutx1/cuty0/cuty1 (cut-out of the full grid; indices stay relative to the full grid), '
+                        'pxy (max plotted pixels, e.g. 500), lon/lat (four values: min max, min max). '
+                        'e.g. --th 1 dxy 5 --th 1 cutx0 3000 --th 1 cutx1 3715')
+    parser.add_argument('--datlabs', action='append', nargs='+',help = 'Label for a dataset, e.g. --datlabs 1 OS46. Requires: int(dataset number), str(Dataset label)')
 
     parser.add_argument('--var', type=str,help = 'Variable to initialise with . Requires: str(variable)')
 
-    parser.add_argument('--gr_1st', type=str, required=False)
+    parser.add_argument('--gr_1st', type=str, required=False,
+                        help = 'Grid of the positional fname_lst when it is not a T grid file (e.g. WW3, U or I), e.g. --gr_1st I')
 
     #parser.add_argument('--preload_data', type=str, required=False) # deprecated
 
@@ -101,12 +106,15 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--lon', type=float, required=False, help = 'Initial Location Options - longitude: lon. Requires: flt(lon)')
     parser.add_argument('--lat', type=float, required=False, help = 'Initial Location Options - latitude: lat. Requires: flt(lat)')
     parser.add_argument('--date_ind', type=str, required=False, help = 'Initial Location Options - date: date_ind. e.g. "20220101" Requires: str(date_ind)')
-    parser.add_argument('--date_fmt', type=str, required=False, default = '%Y%m%d',help = 'Initial Location Options - format of date: date_fmt. default: "%Y%m%d", Requires: str(date_fmt)')
+    parser.add_argument('--date_fmt', type=str, required=False, default = '%Y%m%d',help = 'Initial Location Options - format of date: date_fmt. default: "%%Y%%m%%d", Requires: str(date_fmt)')
 
-    parser.add_argument('--secdataset_proc', type=str, required=False)
+    parser.add_argument('--secdataset_proc', type=str, required=False,
+                        help = 'Initial processing of the second dataset: "Dataset 1", "Dataset 2" or "Dat2-Dat1" (difference). Quote the value.')
 
-    parser.add_argument('--Time_Diff', type=str, required=False)
-    parser.add_argument('--do_adjacent_map', type=str, required=False)
+    parser.add_argument('--Time_Diff', type=str, required=False,
+                        help = 'True/False. Enable time-difference display where supported. default False')
+    parser.add_argument('--do_adjacent_map', type=str, required=False,
+                        help = 'True/False. Show adjacent maps when comparing regridded datasets of different configs (e.g. NWS, BAL, IBI); otherwise all are cut to the first config. default False')
     # Depreciated, as take in form the config files
     #parser.add_argument('--z_meth', type=str, help="z_slice, ss, nb, df, zm, zx, zn, zs, or z_index for z level models")# Parse the argument
 
@@ -116,8 +124,8 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--do_cont', type=str, required=False, 
                         help = 'Initially show contours? default False. Requires: bool(do_cont)')
     parser.add_argument('--do_grad', type=int, required=False, default = 0,
-                        help = 'Initially show spatial gradients (>0) and what version '
-                        '(1, 2) ? default 0 Requires: int(do_grad)')
+                        help = 'Initial spatial gradients: 0 off, 1 horizontal, 2 vertical. '
+                        'default 0 Requires: int(do_grad)')
 
 
     # Different Lead Times
@@ -142,19 +150,23 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     
 
     #parser.add_argument('--allow_diff_time', type=str, required=False)
-    parser.add_argument('--do_match_time', type=str, required=False)
-    parser.add_argument('--do_addtimedim', type=str, required=False)
+    parser.add_argument('--do_match_time', type=str, required=False,
+                        help = 'True/False. Match datasets by time. default True')
+    parser.add_argument('--do_addtimedim', type=str, required=False,
+                        help = 'True/False. Add a time dimension to data that lacks one. default False')
 
-    parser.add_argument('--define_time', action='append', nargs='+',help = 'Allow time variable to be defined (intial time: "%Y%m%d%H%M%S"; freq(hr): 24) for files without info in time_counter (i.e. increment files). Requires: int(dataset number)#, str(grid)#, str(inial time), int(time freq) - # grid, or dataset and grid are optional.')
+    parser.add_argument('--define_time', action='append', nargs='+',help = 'Allow time variable to be defined (initial time: "%%Y%%m%%d%%H%%M%%S"; interval (hours): 24) for files without usable time metadata (e.g. increment files). Use: <datetime> <hours>, <dataset> <datetime> <hours>, or <dataset> <grid> <datetime> <hours>.')
     parser.add_argument('--Obs_type_hide', action='append', nargs='+',help = 'Set which observations are intially hidden, must be in the form of --Obs_type_hide S_argo S_ships S_gliders S_other')
     
 
-    parser.add_argument('--trim_extra_files', type=int, required=False)
-    parser.add_argument('--trim_files', type=int, required=False)
+    parser.add_argument('--trim_extra_files', type=str, required=False,
+                        help = 'True/False. Trim dataset file lists to the same length if counts differ. default False')
+    parser.add_argument('--trim_files', type=str, required=False,
+                        help = 'True/False. Apply the file range and thinning selected with --th. default True')
 
-    parser.add_argument('--clim_sym', type=str, required=False)
-    parser.add_argument('--clim_pair', type=str, required=False)
-    parser.add_argument('--use_cmocean', type=str, required=False)
+    parser.add_argument('--clim_sym', type=str, required=False, help = 'True/False. Symmetrical colour limits. default False')
+    parser.add_argument('--clim_pair', type=str, required=False, help = 'True/False. Same colour limits between datasets. default True')
+    parser.add_argument('--use_cmocean', type=str, required=False, help = 'True/False. Use cmocean colormaps. default False')
 
     parser.add_argument('--resample_freq', type=str, required=False, 
                         help = 'Resample (temporal mean) dataset for a given ' \
@@ -162,9 +174,9 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
                         'period is a number and a letter '
                         '(M, Y, D, Q for Month, year, decade (day??), quarter), e.g. 1d, 1m.')
 
-    parser.add_argument('--fig_fname_lab', type=str, required=False)
+    parser.add_argument('--fig_fname_lab', type=str, required=False, help = 'Label added to saved figure file names')
 
-    parser.add_argument('--justplot', type=str, required=False)
+    parser.add_argument('--justplot', type=str, required=False, help = 'True/False. Save figures without interaction, using the justplot_* options. default False')
     parser.add_argument('--justplot_date_ind', type=str, required=False, 
                         help = 'comma separated values')
     parser.add_argument('--justplot_z_meth_zz', type=str, required=False, 
@@ -172,31 +184,34 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--justplot_secdataset_proc', type=str, required=False, 
                         help = "comma separated values, e.g. justplot_secdataset_proc = 'Dataset_1,Dataset_2,Dat2-Dat1'")
 
-    parser.add_argument('--verbose_debugging', type=str, required=False)
-    parser.add_argument('--do_timer', type=str, required=False)
-    parser.add_argument('--do_memory', type=str, required=False)
+    parser.add_argument('--verbose_debugging', type=str, required=False, help = 'True/False. Print debugging statements. default False')
+    parser.add_argument('--do_timer', type=str, required=False, help = 'True/False. Print timings. default False')
+    parser.add_argument('--do_memory', type=str, required=False, help = 'True/False. Print memory use. default False')
 
-    parser.add_argument('--do_ensemble', type=str, required=False)
+    parser.add_argument('--do_ensemble', type=str, required=False, help = 'True/False. Enable ensemble statistics for supported inputs. default False')
 
-    parser.add_argument('--do_mask', type=str, required=False)
+    parser.add_argument('--do_mask', type=str, required=False, help = 'True/False. Apply configured masking where supported. default False')
 
-    parser.add_argument('--do_all_WW3', type=str, required=False)
+    parser.add_argument('--do_all_WW3', type=str, required=False, help = 'True/False. Include all WW3 variables rather than the standard subset. default False')
 
-    parser.add_argument('--use_xarray_gdept', type=str, required=False)
+    parser.add_argument('--use_xarray_gdept', type=str, required=False, help = 'True/False. Use xarray for the gdept depth array. default False')
 
-    parser.add_argument('--Obs_dict', action='append', nargs='+')
-    parser.add_argument('--Obs_hide', type=str, required=False)
-    parser.add_argument('--Obs_show_with_diff_var', type=str, required=False)
+    parser.add_argument('--Obs_dict', action='append', nargs='+',
+                        help = 'NEMO feedback (observation) files to compare with dataset N. Requires: int(dataset number), str(type), str(path). '
+                        'Types: ProfT, ProfS, SST_ins, SST_sat, SLA, ChlA (SST_sat hidden by default). '
+                        'e.g. --Obs_dict 1 ProfT profb_fdbk.nc --Obs_dict 1 ProfS profb_fdbk.nc --Obs_dict 1 SLA slafb_fdbk.nc')
+    parser.add_argument('--Obs_hide', type=str, required=False, help = 'True/False. Initially hide observations. default False')
+    parser.add_argument('--Obs_show_with_diff_var', type=str, required=False, help = 'True/False. Observation display control. default False')
 
-    parser.add_argument('--Obs_hide_edges', type=str, required=False)
-    parser.add_argument('--Obs_pair_loc', type=str, required=False)
-    parser.add_argument('--Obs_AbsAnom', type=str, required=False)
+    parser.add_argument('--Obs_hide_edges', type=str, required=False, help = 'True/False. Observation display control. default False')
+    parser.add_argument('--Obs_pair_loc', type=str, required=False, help = 'True/False. Observation display control. default True')
+    parser.add_argument('--Obs_AbsAnom', type=str, required=False, help = 'True/False. Observation anomaly control. default True')
     parser.add_argument('--Obs_anom_clim', type=float, required=False, nargs = 2,help = 'Display Options: clim. Requires: flt(ylim min) flt(ylim max)')
     
     
-    parser.add_argument('--tide_harm', action='append', nargs='+',help = 'Allow loading to tidal harmonic data, where 2 and 3 d variables have an extra dimension'+
-                        "(default as --tide_harm dim per --tide_harm const 'M2,S2,N2,K1,O1,M4,Q1'--tide_harm tide_ii 0)" + 
-                        'To use defualts, simple set --tide_harm True')
+    parser.add_argument('--tide_harm', action='append', nargs='+',help = 'Load tidal harmonic data, where variables have an extra constituent dimension; '
+                        'a "Tide: <const>" button changes the constituent. '
+                        'Use --tide_harm True for defaults, or --tide_harm dim NAME to name the dimension.')
     
     parser.add_argument('--EOS', action='append', nargs='+', 
                         help = 'Change EOS between EOS80 (E) and TEOS10 (T) for a ' \

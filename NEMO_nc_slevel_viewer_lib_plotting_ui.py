@@ -1108,7 +1108,7 @@ def load_nemo_slice_zlev_helptext():
     We will list the most useful options first.
 
     
-    --fnames - additional file list for differnt datasets and grid, e.g. to show the different 
+    --files - additional file list for different datasets and grid, e.g. to show the different 
         between two sets of files. 
         
         --files is followed by the data set number, and the grid, before the file list,  
@@ -1117,26 +1117,24 @@ def load_nemo_slice_zlev_helptext():
         are inconsistent
 
     
-    --fnames 1 U - specify a consistent set of U and V files, to calculate a drived variable current magintude. 
+    --files 1 U - specify a consistent set of U and V files, to calculate a drived variable current magintude. 
         assumes the variable vozocrtx is present. Later upgrade will allow other current variable names. 
         Must have both U_fname_lst and V_fname_lst.
-    --fnames 1 V - specify a consistent set of U and V files, to calculate a drived variable current magintude. 
+    --files 1 V - specify a consistent set of U and V files, to calculate a drived variable current magintude. 
         assumes the variable vomecrty is present. Later upgrade will allow other current variable names. 
         Must have both U_fname_lst and V_fname_lst.
         
-    --fnames 2 U as above for a second data set
-    --fnames 2 V as above for a second data set
+    --files 2 U as above for a second data set
+    --files 2 V as above for a second data set
                                              
-    --fnames 1 WW3 for WW3 data on the AMM15 grid, in netcdf files
-    --fnames 2 WW3 as above for a second data set
+    --files 1 WW3 for WW3 data on the AMM15 grid, in netcdf files
+    --files 2 WW3 as above for a second data set
                                              
-    --fnames 1 I for NEMOVAR incremnt data 
-    --fnames 2 I as above for a second data set
+    --files 1 I for NEMOVAR increment data (use --gr_1st I if the positional files are increments) 
+    --files 2 I as above for a second data set
                                              
     --configs - it is now possible to compare two differnt amm7 and amm15 data
-    the positional config keyword is enters as --config 1 
-    secondary configs are entered as:
-    --configs 2
+    the positional config is dataset 1; configs for other datasets are entered as e.g. --configs 2 AMM7
     available configs include:
         AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT,  ORCA12, GCOAST, AMM7CMEMS or AMM15CMEMS
                                              
@@ -1172,7 +1170,7 @@ def load_nemo_slice_zlev_helptext():
 
     the first thinning option for the first data set are applied to all datasets, and then replaced if present.
 
-    use the option --th 1 xy 5, --th xy 5, --th 1 df 5
+    use the option --th 1 dxy 5, --th dxy 5, --th 1 df 5
 
     e.g.
     
@@ -1205,6 +1203,56 @@ def load_nemo_slice_zlev_helptext():
     displayed in the map plot to pxy pixels x pxy, which often speeds up the plotting.
                                              
     --th 1 pxy    Maximum pixels displayed (500 is a good starting point)
+
+    Cut-outs
+    ========
+    cutx0/cutx1/cuty0/cuty1 select a sub-region using grid indices of the full grid. e.g. the
+    ORCA12 operational NWS cut-out (from January) is:
+
+    --th 1 cutx0 3000 --th 1 cutx1 3715 --th 1 cuty0 2500 --th 1 cuty1 3200
+
+    (previously: cutx0 3093 cutx1 3596 cuty0 2527 cuty1 3224).
+    --th 1 lon MIN MAX MIN MAX and --th 1 lat ... take four values.
+
+    Other loading options
+    =====================
+    --gr_1st GRID   grid of the positional files if not T (e.g. only WW3, U or increment files).
+    --forced_dim GRID x XNAME y YNAME   name the x and y dimensions for a grid, e.g.
+        --forced_dim U x x_grid_U y y_grid_U
+    --rename_var NEWNAME OLD1 OLD2   rename variables on load so datasets can be compared, e.g.
+        --rename_var votemper temperature temp
+    --define_time "%Y%m%d%H%M%S" HOURS   set time for files with no usable time (e.g. increments).
+    --ld_lst 0,1,2  --ld_lab_lst -36,-12,012  --ld_nctvar time_counter   forecast lead times.
+    --EOS 1 E2T   convert between EOS80 and TEOS10 for a dataset (or 2 T2E).
+    --resample_freq 1m   temporal mean over a period.
+    --tide_harm True   tidal harmonic data with an extra constituent dimension; a "Tide: <const>"
+        button changes the constituent. --tide_harm dim NAME names the dimension.
+
+    Comparing datasets
+    ==================
+    --secdataset_proc "Dat2-Dat1"   initial processing of the second dataset ("Dataset 1",
+        "Dataset 2" or "Dat2-Dat1"; for justplot use underscores, e.g. Dataset_1).
+    --do_grad N   initial gradients: 0 off, 1 horizontal, 2 vertical.
+    --do_adjacent_map True   when comparing regridded datasets of different configs (e.g. CMEMS
+        MFC NWS, BAL and IBI), show adjacent maps; otherwise all are cut to the first config.
+    --datlabs 1 LABEL   dataset labels.
+
+    Observations (NEMO feedback files)
+    ==================================
+    --Obs_dict DATASET TYPE FILE   with TYPE one of ProfT, ProfS, SST_ins, SST_sat, SLA, ChlA.
+    e.g. for AMM7 (profile file holds both T and S):
+
+    --Obs_dict 1 ProfT profb_fdbk.nc --Obs_dict 1 ProfS profb_fdbk.nc --Obs_dict 1 SST_ins sstfb_fdbk.nc
+        --Obs_dict 1 SST_sat sstfb_fdbk.nc --Obs_dict 1 SLA slafb_fdbk.nc
+
+    --Obs_type_hide S_argo S_ships ...   initially hidden platform types: T_argo, T_ships,
+        T_gliders, T_other, S_argo, S_ships, S_gliders, S_other, SST_ships, SST_drifter, SST_moored.
+    Other: --Obs_hide, --Obs_hide_edges, --Obs_pair_loc, --Obs_AbsAnom, --Obs_anom_clim MIN MAX,
+        --Obs_show_with_diff_var.
+
+    True/False options take True or False (T/F). Defaults: True for clim_pair, fig_cutout,
+    do_match_time, trim_files, Obs_pair_loc, Obs_AbsAnom; False for the rest.
+    See COMMAND_LINE_GUIDE.txt for fuller descriptions and examples.
                                              
     
     It is possible to save figures, these will also have text files with the settings to recreate the figure

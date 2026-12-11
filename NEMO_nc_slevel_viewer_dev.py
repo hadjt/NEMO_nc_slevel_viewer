@@ -1016,6 +1016,9 @@ def nemo_slice_zlev(config = 'amm7',
 
         if var_but_mat.size == 0:
             print('No common variable loaded across the Datasets, so nbutvar == 0')
+            print('var_but_mat:',  var_but_mat)
+            for th_d_ind in range(1,nDataset+1):print(var_d[th_d_ind]['mat'])
+            print('try --rename_variable <old_name> <new_name>')
             pdb.set_trace()
 
 
@@ -7209,7 +7212,7 @@ def main():
             Obs_Type_load_dict = Obs_Type_load_dict,Obs_show_with_diff_var = argparse_bool_dict['Obs_show_with_diff_var'],
             tide_harm_d = tide_harm_d,
             fig_dir = args.fig_dir, fig_lab = args.fig_lab,fig_cutout = argparse_bool_dict['fig_cutout'],
-            verbose_debugging = argparse_bool_dict['verbose_debugging'],do_timer = argparse_bool_dict['do_mask'],do_memory = argparse_bool_dict['do_memory'],
+            verbose_debugging = argparse_bool_dict['verbose_debugging'],do_timer = argparse_bool_dict['do_timer'],do_memory = argparse_bool_dict['do_memory'],
             do_ensemble = argparse_bool_dict['do_ensemble'],do_mask = argparse_bool_dict['do_mask'],
             use_xarray_gdept = argparse_bool_dict['use_xarray_gdept'],
             force_dim_d = force_dim_d_in,xarr_rename_master_dict=xarr_rename_master_dict,EOS_d = EOS_d,gr_1st = gr_1st,
