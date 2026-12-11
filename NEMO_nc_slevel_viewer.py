@@ -6299,7 +6299,7 @@ def nemo_slice_zlev(config = 'amm7',
                             if mouse_info['button'].name == 'LEFT':
 
                                 tide_harm_d['tide_ii'] = tide_harm_d['tide_ii'] + 1
-                                if tide_harm_d['tide_ii'] == (tide_harm_d['n_tide']-1):
+                                if tide_harm_d['tide_ii'] == tide_harm_d['n_tide']:
                                     tide_harm_d['tide_ii'] = 0
                             elif mouse_info['button'].name == 'RIGHT':
 
