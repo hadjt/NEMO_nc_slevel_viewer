@@ -956,6 +956,7 @@ def nemo_slice_zlev(config = 'amm7',
     #
     ax_position_dims_prof.append([leftgap + (axwid - cbwid - cbgap) + wgap, 0.52, profwid,  0.73 + 0.17 - 0.52])
     
+    print('Creating Figure', datetime.now())
 
     if profvis:
         for tmpax_position_dims in ax_position_dims_prof:  ax.append(fig.add_axes(tmpax_position_dims))
@@ -963,14 +964,17 @@ def nemo_slice_zlev(config = 'amm7',
         for tmpax_position_dims in ax_position_dims:  ax.append(fig.add_axes(tmpax_position_dims))
     ax[-1].set_visible(profvis)
 
+
     print('Creating Figure', datetime.now())
 
-
+    # Add figure letters to each axis
     labi,labj = 0.05, 0.95
     for ai,tmpax in enumerate(ax): tmpax.text(labi,labj,'%s)'%letter_mat[ai], transform=tmpax.transAxes, ha = 'left', va = 'top', fontsize = 12,bbox=dict(facecolor='white', alpha=0.75, pad=1, edgecolor='none'))
            
     init_timer.append((datetime.now(),'Created Figure and axes, fig letters'))
 
+
+    # Add dataset labels and anomaly labels to the figure
     tsaxtx_lst = []
     tsaxtxd_lst = []
 
@@ -1002,7 +1006,7 @@ def nemo_slice_zlev(config = 'amm7',
                     tmp_vlist_anom_cnt += 1
     
 
-
+    # Create fig suptitle label
     for tmp_datstr in Dataset_lst:        
         fig_tit_str_lab = fig_tit_str_lab + ' %s = %s;'%(tmp_datstr,dataset_lab_d[tmp_datstr])
 
@@ -1026,27 +1030,22 @@ def nemo_slice_zlev(config = 'amm7',
 
     if verbose_debugging: print('Created figure', datetime.now())
 
-    #pdb.set_trace()
     #add "buttons"
     but_x0 = 0.01
-    but_x1 = 0.06
+    but_x1 = 0.06    
+    but_dy = 0.025 #0.04 # 0.03     
+    but_ysp = 0.01     
+    but_dysp = but_dy + but_ysp 
+    
     func_but_x1 = 0.99
     func_but_x0 = 0.94
     func_but_dx1 = func_but_x1 -func_but_x0 
-    but_dy = 0.04
-    but_dy = 0.03
-    but_dy = 0.025
-    but_ysp = 0.01 
-    but_ysp = 0.01 
-    
-    but_dysp = but_dy + but_ysp 
-    
 
     but_extent = {}
     but_line_han,but_text_han = {},{}
     for vi,var_dat in enumerate(var_but_mat): 
         tmpcol = 'k'
-        #pdb.set_trace()
+        #Choose colour based on grid
         if var_dim[var_dat] == 3: #  2D (+time) vars 
             if   var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'T': tmpcol = 'deepskyblue'
             elif var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'U': tmpcol = 'yellow'
@@ -1060,6 +1059,8 @@ def nemo_slice_zlev(config = 'amm7',
             elif var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'WW3': tmpcol = 'navy'
             elif var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'I': tmpcol = 'darkgreen'
         if var_dat in var_d['d']: tmpcol = '0.5'
+
+        # choose size based on number of buttons in the column
         vi_num = vi
         if (vi>=nvarbutcol)&( vi<2*nvarbutcol):
             vi_num = vi-nvarbutcol
@@ -1074,7 +1075,6 @@ def nemo_slice_zlev(config = 'amm7',
       
 
         #note button extends (as in position.x0,x1, y0, y1)
-        #but_extent[var_dat] = np.array([but_x0,but_x1,0.9 - (but_dy + vi*but_dysp),0.9 - (0 + vi_num*but_dysp)])
         but_extent[var_dat] = np.array([but_x0,but_x1,0.9 - (but_dy + (vi_num*but_dysp)), 0.9 - (vi_num*but_dysp)])
         #add button box
         but_line_han[var_dat] = clickax.plot([but_x0,but_x1,but_x1,but_x0,but_x0],0.9 - (np.array([0,0,but_dy,but_dy,0]) + vi_num*but_dysp),color = tmpcol)
@@ -1082,7 +1082,7 @@ def nemo_slice_zlev(config = 'amm7',
         but_text_han[var_dat] = clickax.text((but_x0+but_x1)/2,0.9 - ((but_dy/2) + vi_num*but_dysp),var_dat, ha = 'center', va = 'center')
 
 
-
+    #set click axis limits
     clickax.axis([0,1,0,1])
     
 
@@ -1096,11 +1096,10 @@ def nemo_slice_zlev(config = 'amm7',
                       'Axis', 'ColScl', 'Clim: Zoom','Clim: pair','Clim: sym',
                       'Surface', 'Near-Bed', 'Surface-Bed','Depth-Mean','Depth level',
                       'Contours','Grad','Time Diff','Sec Grid','TS Diag','LD time','TideHarm','Fcst Diag','Vis curr','MLD','Obs','Xsect','Time-Dist','Save Figure','Help','Quit'] 
-    #'Reset zoom','Obs: sel','Obs: opt','Clim: Reset','Clim: Expand',
-    
+
+    # Remove unsupported function buttons based on configuration and loaded data
     Sec_regrid = False
     Sec_regrid_slice = False
-    #Sec_regrid_slice = True
     if uniqconfig.size==1:
         func_names_lst.remove('Sec Grid')
 
@@ -1112,14 +1111,11 @@ def nemo_slice_zlev(config = 'amm7',
         func_names_lst.remove('Xsect')
     else:
         figxs = None
-    #pdb.set_trace()
+        
     if not do_addtideharm:
         func_names_lst.remove('TideHarm')
 
-   
     figtd = None
-
-
     
     if not do_MLD:        
         func_names_lst.remove('MLD')
@@ -1137,20 +1133,14 @@ def nemo_slice_zlev(config = 'amm7',
             func_names_lst.remove('MLD')
             reload_MLD = False
             MLD_show = False
-        #figmlopt = None
 
 
     # if Obs, create empty option fiugre handle, otherwise remove button names
     if not do_Obs:
-        #func_names_lst.remove('Obs: sel')
-        #func_names_lst.remove('Obs: opt')
         func_names_lst.remove('Obs')
-    #else:
-        #figobsopt = None
         
 
     if add_TSProf:
-        #ts_diag_coord = np.ma.ones(3)*np.ma.masked
         figts = None
         figfc = None
     else:
@@ -1164,7 +1154,7 @@ def nemo_slice_zlev(config = 'amm7',
 
     if vis_curr == -1:
         func_names_lst.remove('Vis curr')
-    #Time_Diff = True
+
     # For T Diff
     if ntime < 2: # no point being able to change lead time database if only one 
         func_names_lst.remove('Time Diff')
@@ -1179,12 +1169,9 @@ def nemo_slice_zlev(config = 'amm7',
                 if ti == 0: ti=1 
 
         data_inst_Tm1 = {}
-        #data_inst_Tm1['Dataset 1'],data_inst_Tm1['Dataset 2'] = None,None
         preload_data_ti_Tm1,preload_data_var_Tm1,preload_data_ldi_Tm1 = 0.5,'None',0.5
         preload_data_ii_Tm1,preload_data_jj_Tm1 = 0,0
         preload_data_zz_Tm1 = 0
-
-        
 
     if load_second_files == False:
         func_names_lst.remove('Clim: pair')
@@ -1202,7 +1189,6 @@ def nemo_slice_zlev(config = 'amm7',
     func_but_line_han,func_but_text_han = {},{}
     func_but_extent = {}
     
-    #pdb.set_trace()
     mode_name_secdataset_proc_list = mode_name_lst
 
     if load_second_files: 
@@ -1219,14 +1205,9 @@ def nemo_slice_zlev(config = 'amm7',
     for vi,funcname in enumerate(func_names_lst): 
 
         #note button extends (as in position.x0,x1, y0, y1)
-        #func_but_extent[funcname] = [func_but_x0,func_but_x1,0.95 - (but_dy + vi*0.05),0.95 - (0 + vi*0.05)]
         func_but_extent[funcname] = [func_but_x0,func_but_x1,0.90 - (but_dy + vi*but_dysp),0.90 - (0 + vi*but_dysp)]
 
-    '''
-    for vi, tmp_funcname in enumerate(mode_name_secdataset_proc_list):
-        func_but_extent[tmp_funcname] = [0.15 + vi*(func_but_dx1+0.01), 0.15 + vi*(func_but_dx1+0.01) + func_but_dx1, 0.025,  0.025 + but_dy]
-    '''
-
+    
     # to allow Dataset and Dat-Dat buttons size to vary depending on the number of data sets
     # button width and gap vary, with a default value of tmpfunc_but_dx1,tmp_dx_gap = 0.05, 0.01 
     # iterate through buttons
@@ -1260,16 +1241,6 @@ def nemo_slice_zlev(config = 'amm7',
                 elif nDataset in [5,6]:
                     #tmpfunc_but_dx1 = 0.0125# 0.05/4
                     tmpfunc_but_dx1 = 0.025# 0.05/2
-                    '''
-                if nDataset>6:
-                    tmpfunc_but_dx1 = 0.015
-                    tmp_dx_gap = 0.0025
-            else:
-                if nDataset>6:
-                    tmpfunc_but_dx1 = 0.015
-                    tmp_dx_gap = 0.0025
-                    '''
-
             if nDataset>4:
                 tmpfunc_but_dx1 = np.minimum(tmpfunc_but_dx1,0.04)
                 tmp_dx_gap = 0.0025
