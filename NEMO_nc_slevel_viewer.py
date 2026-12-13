@@ -50,6 +50,11 @@ from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
 # Grid / coordinates
 from NEMO_nc_slevel_viewer_lib_grid_coordinates import lon_lat_to_str,profile_line,jjii_from_lon_lat
 from NEMO_nc_slevel_viewer_lib_grid_coordinates import load_xypos_dict, int_ind_wgt_from_xypos, ind_from_lon_lat
+from NEMO_nc_slevel_viewer_lib_xsect import (
+    build_xsect_master_path,
+    deduplicate_xsect_index_samples,
+    predicted_median_grid_spacing_by_dataset,
+)
 
 # Ensemble
 from NEMO_nc_slevel_viewer_lib_ensemble import calc_ens_stat_2d, calc_ens_stat_3d,calc_ens_stat_map
@@ -4880,72 +4885,30 @@ def nemo_slice_zlev(config = 'amm7',
                                 xs0 = datetime.now()
 
 
-                                xs_pred_med_diag_gridspace_dict = {}
-                                #for tmp_datstr,th_d_ind in zip(Dataset_lst,[int(ss[8:]) for ss in Dataset_lst]) :                                    xs_pred_med_diag_gridspace_dict[tmp_datstr] = np.median(np.sqrt((lon_d[th_d_ind][1:,:-1] - lon_d[th_d_ind][1:,1:] )**2 + (lat_d[th_d_ind][:-1,1:] - lat_d[th_d_ind][1:,1:])**2))
-                                
-                                for tmp_datstr in Dataset_lst:
-                                    xs_pred_med_diag_gridspace_dict[tmp_datstr] = np.median(np.sqrt((lon_d[th_d_ind][1:,:-1] - lon_d[th_d_ind][1:,1:] )**2 + (lat_d[th_d_ind][:-1,1:] - lat_d[th_d_ind][1:,1:])**2))
-                                    
-                                    
-                                
+                                xs_pred_med_diag_gridspace_dict = predicted_median_grid_spacing_by_dataset(
+                                    Dataset_lst, lon_d, lat_d
+                                )
                                 xs_pred_med_diag_gridspace_min = np.min([xs_pred_med_diag_gridspace_dict[tmp_datstr] for tmp_datstr in Dataset_lst])
 
 
                                 #try: 
 
 
-                                ###################################################################
-                                # convert to list and array
-                                xsect_lon_pnt_lst = []
-                                xsect_lat_pnt_lst = []
-                                for tmpxsectloc in xsectloc_lst: 
-
-                                    xsect_lon_pnt_lst.append(tmpxsectloc[0])
-                                    xsect_lat_pnt_lst.append(tmpxsectloc[1])
-
-                                xsect_lon_pnt_mat = np.array(xsect_lon_pnt_lst)
-                                xsect_lat_pnt_mat = np.array(xsect_lat_pnt_lst)
-                                xsect_jjii_npnt = len(xsect_lon_pnt_lst)
-                                ###################################################################
-                                # create a pseudo master path:
-                                xsect_psmast_lon_lst = []
-                                xsect_psmast_lat_lst= []
-                                xsect_psmast_len_path_lst = []
-                                for xsii in range(xsect_jjii_npnt-1): # xsii+=1
-                                    tmp_xs_len_path =  np.sqrt((xsectloc_lst[xsii][0]-xsectloc_lst[xsii+1][0])**2 + (xsectloc_lst[xsii][1]-xsectloc_lst[xsii+1][1])**2 )
-                                    
-                                    xs_n_step = 100
-                                    xs_n_step =  int(np.ceil(2*(tmp_xs_len_path/xs_pred_med_diag_gridspace_min)))
-                                    
-                                    tmp_xs_lon_path = np.linspace(xsectloc_lst[xsii][0],xsectloc_lst[xsii+1][0],xs_n_step)
-                                    tmp_xs_lat_path = np.linspace(xsectloc_lst[xsii][1],xsectloc_lst[xsii+1][1],xs_n_step)
-                                     
-                                    #tmp_xsect_psmast_dlonlat = np.sqrt((tmp_xs_lon_path[1:] - tmp_xs_lon_path[:-1])**2 + (tmp_xs_lat_path[1:] - tmp_xs_lat_path[:-1])**2)
-                                
-
-                                    xsect_psmast_lon_lst.append(tmp_xs_lon_path)
-                                    xsect_psmast_lat_lst.append(tmp_xs_lat_path)
-                                    xsect_psmast_len_path_lst.append(tmp_xs_len_path)
-                                    #pdb.set_trace()
-
-                                xsect_psmast_lon_mat = np.concatenate(xsect_psmast_lon_lst)
-                                xsect_psmast_lat_mat = np.concatenate(xsect_psmast_lat_lst)
-                                #xsect_psmast_dist_mat = np.append(0,np.cumsum(xsect_psmast_len_path_lst))
-
-                                xsect_psmast_dlonlat_mat = np.sqrt((xsect_psmast_lon_mat[1:] - xsect_psmast_lon_mat[:-1])**2 + (xsect_psmast_lat_mat[1:] - xsect_psmast_lat_mat[:-1])**2)
-                                xsect_psmast_dist_mat = np.append(0,xsect_psmast_dlonlat_mat).cumsum()
-                                #xsect_dist_pnt_mat = np.append(xsect_psmast_dist_mat[::xs_n_step],xsect_psmast_dist_mat[-1])
- 
-                                #pdb.set_trace()
-                                xsect_dist_pnt_mat = np.append(0,np.cumsum(xsect_psmast_len_path_lst))
-
-                                '''
-                                plt.scatter(xsect_psmast_lon_mat,xsect_psmast_lat_mat,c = xsect_psmast_dist_mat, vmin = 0, vmax = 60, s = 10)
-                                plt.scatter(xsect_lon_pnt_mat,xsect_lat_pnt_mat,c = xsect_dist_pnt_mat, vmin = 0, vmax = 60, s = 50)
-                                plt.colorbar()
-                                plt.show()
-                                
-                                '''
+                                xsect_path = build_xsect_master_path(
+                                    xsectloc_lst, xs_pred_med_diag_gridspace_min
+                                )
+                                xsect_lon_pnt_lst = xsect_path["xsect_lon_pnt_lst"]
+                                xsect_lat_pnt_lst = xsect_path["xsect_lat_pnt_lst"]
+                                xsect_lon_pnt_mat = xsect_path["xsect_lon_pnt_mat"]
+                                xsect_lat_pnt_mat = xsect_path["xsect_lat_pnt_mat"]
+                                xsect_jjii_npnt = xsect_path["xsect_jjii_npnt"]
+                                xsect_psmast_lon_mat = xsect_path["xsect_psmast_lon_mat"]
+                                xsect_psmast_lat_mat = xsect_path["xsect_psmast_lat_mat"]
+                                xsect_psmast_len_path_lst = xsect_path["xsect_psmast_len_path_lst"]
+                                xsect_psmast_dlonlat_mat = xsect_path["xsect_psmast_dlonlat_mat"]
+                                xsect_psmast_dist_mat = xsect_path["xsect_psmast_dist_mat"]
+                                xsect_dist_pnt_mat = xsect_path["xsect_dist_pnt_mat"]
+                                xs_n_step = xsect_path["xs_n_step"]
 
                                 print('Xsect ind: number of points selected: %i'%xsect_jjii_npnt)
                                 print('Xsect ind: number of pseudo index pnts: %i'%xsect_psmast_lon_mat.size)
@@ -5119,75 +5082,11 @@ def nemo_slice_zlev(config = 'amm7',
                                     #nxsect_psmast
                                     #############################################################
 
-                                    xsect_ind_d = {}
-
+                                    xsect_ind_d = deduplicate_xsect_index_samples(
+                                        xsect_ind_raw_d, Dataset_lst, nxsect_psmast
+                                    )
                                     for tmp_datstr in Dataset_lst:
-
-                                        #xt1.append(('Start ind clean loop %i'%th_d_ind,datetime.now()))
-                                        #print(xt1[-1])
-                                        th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-
-                                        xsect_ind_d[tmp_datstr] = {}
-    
-                                        # Intialise cleaned list of indices, with first indices
-                                        xsect_ind_d_key_lst = ['ii', 'jj', 'valid', 'lon_target', 'lat_target', 'lon', 'lat','dist']
-                                        for ss in xsect_ind_d_key_lst:
-                                            xsect_ind_d[tmp_datstr][ss] = [xsect_ind_raw_d[tmp_datstr][ss][0]]
-                                        '''
-                                        xsect_ind_d[tmp_datstr]['jj'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        xsect_ind_d[tmp_datstr]['valid'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        xsect_ind_d[tmp_datstr]['lon_target'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        xsect_ind_d[tmp_datstr]['lat_target'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        xsect_ind_d[tmp_datstr]['lon'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        xsect_ind_d[tmp_datstr]['lat'] = [xsect_ind_raw_d[tmp_datstr]['ii'][0]]
-                                        '''
-
-                                        
-                                        # loop through the raw list of indices - starting at the 2nd point
-                                        # if each point has a different iijj pair of indices, add to the new cleaned list. 
-
-                                        '''
-                                        tmpflst = np.array([not (xsect_ind_raw_d[tmp_datstr]['jj'][xsi] == xsect_ind_raw_d[tmp_datstr]['jj'][xsi-1]) &(xsect_ind_raw_d[tmp_datstr]['ii'][xsi] == xsect_ind_raw_d[tmp_datstr]['ii'][xsi-1]) for xsi in range(1,nxsect_psmast)])
-                                        for xsi,xsfl in zip(range(1,nxsect_psmast),tmpflst):xsect_ind_d[tmp_datstr][ss].append(xsect_ind_raw_d[tmp_datstr][ss][xsi])
-
-                                        for xsi in np.where(tmpflst)[0]+1:xsect_ind_d[tmp_datstr][ss].append(xsect_ind_raw_d[tmp_datstr][ss][xsi])
-
-                                        
-                                        '''
-                                        
-                                        for xsi in range(1,nxsect_psmast):
-                                            if not((xsect_ind_raw_d[tmp_datstr]['ii'][xsi] == xsect_ind_raw_d[tmp_datstr]['ii'][xsi-1]) &
-                                                (xsect_ind_raw_d[tmp_datstr]['jj'][xsi] == xsect_ind_raw_d[tmp_datstr]['jj'][xsi-1])):
-                                                
-                                                for ss in xsect_ind_d_key_lst: xsect_ind_d[tmp_datstr][ss].append(xsect_ind_raw_d[tmp_datstr][ss][xsi])
-                                                
-                                                '''
-                                                xsect_ind_raw_d[tmp_datstr]['ii'].append(xsect_ind_raw_d[tmp_datstr]['ii'][xsi])
-                                                xsect_ind_raw_d[tmp_datstr]['jj'].append(sel_jj)
-                                                xsect_ind_raw_d[tmp_datstr]['valid'].append(valid_point)
-                                                xsect_ind_raw_d[tmp_datstr]['lon'].append(lon_d[th_d_ind][sel_jj,sel_ii])
-                                                xsect_ind_raw_d[tmp_datstr]['lat'].append(lat_d[th_d_ind][sel_jj,sel_ii])
-                                                xsect_ind_raw_d[tmp_datstr]['lon_target'].append(tmpxslon)
-                                                xsect_ind_raw_d[tmp_datstr]['lat_target'].append(tmpxslat)
-                                                '''
                                         print('Xsect ind: number of index pnts selected of %s: %i'%(tmp_datstr,len(xsect_ind_d[tmp_datstr]['ii'])))
-
-                                    ##############################################################
-                                    '''
-                                    ax = [plt.subplot(2,1,1),plt.subplot(2,1,2)]
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(xsect_ind_d[tmp_datstr]['ii'],xsect_ind_d[tmp_datstr]['jj'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(xsect_ind_d[tmp_datstr]['lon'],xsect_ind_d[tmp_datstr]['lat'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(np.ma.array(xsect_ind_d[tmp_datstr]['ii'],mask = np.array(xsect_ind_d[tmp_datstr]['valid']) == False),xsect_ind_d[tmp_datstr]['jj'], lw = 2)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(np.ma.array(xsect_ind_d[tmp_datstr]['lon'],mask = np.array(xsect_ind_d[tmp_datstr]['valid']) == False),xsect_ind_d[tmp_datstr]['lat'], lw = 2)
-                                    plt.show()
-
-                                                
-                                    '''
-                                    #pdb.set_trace()
-                                    for tmp_datstr in Dataset_lst:
-                                        for ss in xsect_ind_d_key_lst: xsect_ind_d[tmp_datstr][ss] = np.ma.array(xsect_ind_d[tmp_datstr][ss])
-                                    
-                                    #pdb.set_trace()
 
                                     '''
                                     plt.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat)
