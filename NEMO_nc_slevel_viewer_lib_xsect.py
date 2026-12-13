@@ -1,5 +1,7 @@
 import numpy as np
 
+from NEMO_nc_slevel_viewer_lib_grid_coordinates import ind_from_lon_lat
+
 
 def predicted_median_grid_spacing_by_dataset(dataset_lst, lon_d, lat_d):
     """Estimate each dataset's median diagonal grid spacing in degrees."""
@@ -72,6 +74,29 @@ def build_xsect_master_path(xsect_locations, minimum_grid_spacing):
         "xsect_dist_pnt_mat": xsect_dist_pnt_mat,
         "xs_n_step": xs_n_step,
     }
+
+
+def build_xsect_grid_indices(dataset_lst, configd, xypos_dict, lon_d, lat_d,
+                            thd, rot_dict, path_lon, path_lat, path_dist):
+    """Map a master transect to each dataset's grid, retaining invalid samples."""
+    indices_by_dataset = {}
+    for dataset_name in dataset_lst:
+        grid_index = int(dataset_name[8:])
+        jj, ii, valid = ind_from_lon_lat(
+            dataset_name, configd, xypos_dict, lon_d, lat_d, thd, rot_dict,
+            path_lon, path_lat, XYPOS_ind_extended_NN=True, verbose=True,
+        )
+        indices_by_dataset[dataset_name] = {
+            "jj": jj,
+            "ii": ii,
+            "valid": valid,
+            "lon": lon_d[grid_index][jj, ii],
+            "lat": lat_d[grid_index][jj, ii],
+            "dist": path_dist,
+            "lon_target": path_lon,
+            "lat_target": path_lat,
+        }
+    return indices_by_dataset
 
 
 def deduplicate_xsect_index_samples(raw_indices_by_dataset, dataset_lst, sample_count):

@@ -51,6 +51,7 @@ from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
 from NEMO_nc_slevel_viewer_lib_grid_coordinates import lon_lat_to_str,profile_line,jjii_from_lon_lat
 from NEMO_nc_slevel_viewer_lib_grid_coordinates import load_xypos_dict, int_ind_wgt_from_xypos, ind_from_lon_lat
 from NEMO_nc_slevel_viewer_lib_xsect import (
+    build_xsect_grid_indices,
     build_xsect_master_path,
     deduplicate_xsect_index_samples,
     predicted_median_grid_spacing_by_dataset,
@@ -5004,31 +5005,11 @@ def nemo_slice_zlev(config = 'amm7',
                                             print('Xsect ind: number of raw index pnts selected of %s: %i'%(tmp_datstr,len(xsect_ind_raw_d[tmp_datstr]['ii'])))
 
                                     elif xs_ind_sel_meth == 3:
-                                        xsect_ind_xypos_d = {}
-                                        #for tmp_datstr in Dataset_lst:xsect_ind_xypos_d[tmp_datstr] = {}
-                                        #for tmp_datstr in Dataset_lst:xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii'], xsect_ind_xypos_d[tmp_datstr]['valid'] = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,xsect_psmast_lon_mat,xsect_psmast_lat_mat, XYPOS_ind_extended_NN = True, verbose = True)
-
-                                        #for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['lon'] = lon_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                        #for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['lat'] = lat_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                        #for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['dist'] = xsect_psmast_dist_mat
-                                    
-                                        for tmp_datstr in Dataset_lst:
-                                            th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-                                            #xt1.append(('start ind loop %i'%th_d_ind,datetime.now()))
-                                            #print(xt1[-1])
-
-                                            xsect_ind_xypos_d[tmp_datstr] = {}
-                                            xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii'], xsect_ind_xypos_d[tmp_datstr]['valid'] = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,xsect_psmast_lon_mat,xsect_psmast_lat_mat, XYPOS_ind_extended_NN = True, verbose = True)
-
-
-                                            xsect_ind_xypos_d[tmp_datstr]['lon'] = lon_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                            xsect_ind_xypos_d[tmp_datstr]['lat'] = lat_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                            xsect_ind_xypos_d[tmp_datstr]['dist'] = xsect_psmast_dist_mat
-                                            xsect_ind_xypos_d[tmp_datstr]['lon_target']  = xsect_psmast_lon_mat
-                                            xsect_ind_xypos_d[tmp_datstr]['lat_target']  = xsect_psmast_lat_mat
-
-                                        xsect_ind_raw_d = xsect_ind_xypos_d.copy()
-                                        del(xsect_ind_xypos_d)
+                                        xsect_ind_raw_d = build_xsect_grid_indices(
+                                            Dataset_lst, configd, xypos_dict, lon_d, lat_d,
+                                            thd, rot_dict, xsect_psmast_lon_mat,
+                                            xsect_psmast_lat_mat, xsect_psmast_dist_mat,
+                                        )
 
                                     
                                     print('Xsect: raw index pnts time: %s'%(xt1[-1][1] - xt1[0][1]))
