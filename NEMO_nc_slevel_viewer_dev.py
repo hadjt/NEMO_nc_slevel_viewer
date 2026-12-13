@@ -53,7 +53,9 @@ from NEMO_nc_slevel_viewer_lib_grid_coordinates import load_xypos_dict, int_ind_
 from NEMO_nc_slevel_viewer_lib_xsect import (
     build_xsect_grid_indices,
     build_xsect_master_path,
+    create_xsect_figure,
     deduplicate_xsect_index_samples,
+    extract_xsect_data,
     predicted_median_grid_spacing_by_dataset,
 )
 
@@ -5371,29 +5373,12 @@ def nemo_slice_zlev(config = 'amm7',
                             if verbose_debugging: print('Canvas drawn and flushed', datetime.now())
 
             
-                            tmp_xsect_x,tmp_xsect_z,tmp_xsect_dat = {},{},{}
-                            tmp_xsect_mld_dat = {}
-                            #pdb.set_trace()
                             try:
-                                #
-                                    
-                                for tmp_datstr in Dataset_lst:
-                                    if var_dim[var] == 4:
-                                        tmp_xsect_dat[tmp_datstr] = data_inst[tmp_datstr][:,[xsect_jj_ind_dict[tmp_datstr]],[xsect_ii_ind_dict[tmp_datstr]]][:,0,:]
-                                        tmp_xsect_z[tmp_datstr] = np.array(grid_dict[tmp_datstr]['gdept'])[:,[xsect_jj_ind_dict[tmp_datstr]],[xsect_ii_ind_dict[tmp_datstr]]][:,0,:]
-                                        
-                                        #tmp_xsect_x[tmp_datstr] = np.arange(nxsect_dict[tmp_datstr])
-                                        tmp_xsect_x[tmp_datstr] = xsect_degdist_dict[tmp_datstr]
-                                        if do_MLD:
-                                            tmp_xsect_mld_dat[tmp_datstr] = data_inst_mld[tmp_datstr][[xsect_jj_ind_dict[tmp_datstr]],[xsect_ii_ind_dict[tmp_datstr]]][0,:]
-                                        
-                                    elif var_dim[var] == 3:
-                                        tmp_xsect_dat[tmp_datstr] = data_inst[tmp_datstr][[xsect_jj_ind_dict[tmp_datstr]],[xsect_ii_ind_dict[tmp_datstr]]][0,:]
-                                        tmp_xsect_dat[tmp_datstr] = np.ma.array(tmp_xsect_dat[tmp_datstr],mask = tmp_xsect_dat[tmp_datstr].mask | xsect_valid_ind_dict[tmp_datstr] == False)
-                                        
-                                        tmp_xsect_x[tmp_datstr] = xsect_degdist_dict[tmp_datstr]
-                                        #pdb.set_trace()
-                               
+                                tmp_xsect_x,tmp_xsect_z,tmp_xsect_dat,tmp_xsect_mld_dat = extract_xsect_data(
+                                    Dataset_lst, var_dim[var], data_inst, grid_dict,
+                                    xsect_jj_ind_dict, xsect_ii_ind_dict, xsect_valid_ind_dict,
+                                    xsect_degdist_dict, mld_data=data_inst_mld if do_MLD else None,
+                                )
 
                             except:
                                 print('problem extracting xsect points')
@@ -5404,236 +5389,14 @@ def nemo_slice_zlev(config = 'amm7',
                                 if plt.fignum_exists(figxs.number):
                                     plt.close(figxs)
 
-                            # if 2 datasets, and 3d var do the if... otherwise if 1 dataset or if 2d dataset, do the else
-                            if (nDataset == 2)&(var_dim[var] == 4):
-                                if ((configd[1] == configd[2])|((configd[1].upper() in ['AMM15','C09P2','CO9P2']) & (configd[2].upper() in ['AMM15','C09P2','CO9P2']))):
-                                
-                                    figxs = plt.figure()
-                                    figxs.set_figheight(10*1.2)
-                                    figxs.set_figwidth(8*1.5)
-                                    figxs.suptitle('Cross-section: %s'%nice_varname_dict[var], fontsize = 20)
-                                    plt.subplots_adjust(top=0.90,bottom=0.05,left=0.05,right=1,hspace=0.25,wspace=0.6)
-                                    axxs = [plt.subplot(311),plt.subplot(312),plt.subplot(313)]
-                                    paxxs = []
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): paxxs.append(axxs[xi].pcolormesh(tmp_xsect_x[tmp_datstr],tmp_xsect_z[tmp_datstr],tmp_xsect_dat[tmp_datstr]))
-                                    paxxs.append(axxs[2].pcolormesh(tmp_xsect_x[xsect_secdataset_proc],tmp_xsect_z[xsect_secdataset_proc],tmp_xsect_dat[Dataset_lst[1]] - tmp_xsect_dat[Dataset_lst[0]], cmap = matplotlib.cm.seismic))
-                                    for tmpax  in axxs: tmpax.invert_yaxis()
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): axxs[xi].set_title(dataset_lab_d[tmp_datstr])
-                                    axxs[2].set_title('%s - %s'%(dataset_lab_d[Dataset_lst[1]],dataset_lab_d[Dataset_lst[0]]))
-                                    xs_ylim = np.array(axxs[0].get_ylim())
-                                    xs_xlim = np.array(axxs[0].get_xlim())
-                                    xs_ylim[0] = tmp_xsect_z[xsect_secdataset_proc][~(tmp_xsect_x[xsect_secdataset_proc]*tmp_xsect_z[xsect_secdataset_proc]*tmp_xsect_dat[xsect_secdataset_proc]).mask].max()
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): axxs[xi].set_ylim(xs_ylim)
-                                    axxs[2].set_ylim(xs_ylim)
-                                    
-                                    if do_MLD:
-                                        for xi,tmp_datstr in enumerate(Dataset_lst):axxs[xi].plot(tmp_xsect_x[tmp_datstr],tmp_xsect_mld_dat[tmp_datstr],'k', lw = 0.5)
-                                
-                                    
-                                    #for axi,tmpax  in enumerate(axxs): 
-                                    for axi,tmp_datstr in enumerate(Dataset_lst): 
-                                        
-                                        for xspntlon,xspntlat,xspntd in zip (xsect_lon_pnt_mat,xsect_lat_pnt_mat,xsect_dist_pnt_mat):
-                                            axxs[axi].axvline(xspntd,color = 'k', alpha = 0.5, ls = '--') 
-                                            axxs[axi].text(xspntd,xs_ylim[0] - np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xspntlon,xspntlat)[0], rotation = 270, ha = 'left', va = 'top')
-                                        
-                                        
-
-                                        #tmpax = axxs[xi]
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].axvline(xi,color = 'k', alpha = 0.5, ls = '--') 
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].text(xi,xs_ylim[0] - xs_ylim.ptp()*0.9   ,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].text(xi,xs_ylim[0] - np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                        plt.colorbar(paxxs[axi], ax = axxs[axi])
-                                    plt.colorbar(paxxs[2], ax = axxs[2])
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): set_perc_clim_pcolor_in_region(5,95,ax = axxs[axi])
-                                    set_perc_clim_pcolor_in_region(5,95,ax = axxs[2], sym = True)
-
-                                    #xmapax = figxs.add_axes([0.075,0.15,0.2,0.5], frameon=False)
-                                    #xmapax = figxs.add_axes([0.075,0.15,0.175,0.4], frameon=False)
-                                    xmapax = figxs.add_axes([0.075,0.025,0.175,0.2], frameon=False)
-                                    #pdb.set_trace()
-                                    xs_pe = [pe.Stroke(linewidth=2, foreground='w'), pe.Normal()]
-                                    #pdb.set_trace()
-                                    '''
-                                    if var_dim[var] == 3:
-                                        xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    elif var_dim[var] == 4:
-                                        xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    '''
-
-                                    for tmp_datstr in Dataset_lst:
-                                        th_d_ind = int(tmp_datstr[8:]) 
-                                        
-                                        if var_dim[var] == 3:
-                                            xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                        elif var_dim[var] == 4:
-                                            xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    
-                                    #xmapax.plot(xsect_lon_dict[xsect_secdataset_proc],xsect_lat_dict[xsect_secdataset_proc],'r-', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc],xsect_lat_pnt_dict[xsect_secdataset_proc],'k+', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc][0],xsect_lat_pnt_dict[xsect_secdataset_proc][0],'kx', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    xmapax.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat,'r-', alpha = 0.5, lw = 0.5)
-                                    xmapax.plot(xsect_lon_pnt_mat,xsect_lat_pnt_mat,'k+', alpha = 0.5, lw = 0.5)
-                                    xmapax.plot(xsect_lon_pnt_mat[0],xsect_lat_pnt_mat[0],'kx', alpha = 0.5, lw = 0.5)
-                                    
-                                    
-                                    
-                                    xmapax.axis('equal')
-                                    xmapax.set_xticks([])
-                                    xmapax.set_yticks([]) 
-                                else:
-                                
-                                    figxs = plt.figure()
-                                    figxs.set_figheight(8)
-                                    figxs.set_figwidth(8*1.5)
-                                    figxs.suptitle('Cross-section: %s'%nice_varname_dict[var], fontsize = 20)
-                                    plt.subplots_adjust(top=0.92,bottom=0.05,left=0.05,right=1,hspace=0.25,wspace=0.6)
-                                    axxs = [plt.subplot(211),plt.subplot(212)]
-                                    paxxs = []
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): paxxs.append(axxs[xi].pcolormesh(tmp_xsect_x[tmp_datstr],tmp_xsect_z[tmp_datstr],tmp_xsect_dat[tmp_datstr]))
-                                    for tmpax  in axxs: tmpax.invert_yaxis()
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): axxs[xi].set_title(dataset_lab_d[tmp_datstr])
-                                    xs_ylim = np.array(axxs[0].get_ylim())
-                                    xs_xlim = np.array(axxs[0].get_xlim())
-                                    tmp_xsect_zmat = tmp_xsect_z[tmp_datstr][~(tmp_xsect_x[tmp_datstr]*tmp_xsect_z[tmp_datstr]*tmp_xsect_dat[tmp_datstr]).mask]
-                                    if tmp_xsect_zmat.size>0:
-                                        xs_ylim[0] = tmp_xsect_z[tmp_datstr][~(tmp_xsect_x[tmp_datstr]*tmp_xsect_z[tmp_datstr]*tmp_xsect_dat[tmp_datstr]).mask].max()
-
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): axxs[xi].set_ylim(xs_ylim)
-
-                                    if do_MLD:
-                                        for xi,tmp_datstr in enumerate(Dataset_lst):axxs[xi].plot(tmp_xsect_x[tmp_datstr],tmp_xsect_mld_dat[tmp_datstr],'k', lw = 0.5)
-                                    
-                                    #for axi,tmpax  in enumerate(axxs): 
-                                    for axi,tmp_datstr in enumerate(Dataset_lst): 
-                                        #tmpax = axxs[axi]
-
-                                        for xspntlon,xspntlat,xspntd in zip (xsect_lon_pnt_mat,xsect_lat_pnt_mat,xsect_dist_pnt_mat):
-                                            axxs[axi].axvline(xspntd,color = 'k', alpha = 0.5, ls = '--') 
-                                            axxs[axi].text(xspntd,xs_ylim[0] - np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xspntlon,xspntlat)[0], rotation = 270, ha = 'left', va = 'top')
-                                        
-
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].axvline(xi,color = 'k', alpha = 0.5, ls = '--') 
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].text(xi,xs_ylim[0] - xs_ylim.ptp()*0.9   ,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                        #for xi in xsect_pnt_ind_dict[tmp_datstr]: axxs[axi].text(xi,xs_ylim[0] - np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                        plt.colorbar(paxxs[axi], ax = axxs[axi])
-                                    for xi,tmp_datstr in enumerate(Dataset_lst): set_perc_clim_pcolor_in_region(5,95,ax = axxs[axi])
-                                    
-                                    #xmapax = figxs.add_axes([0.075,0.15,0.2,0.5], frameon=False)
-                                    #xmapax = figxs.add_axes([0.075,0.15,0.175,0.4], frameon=False)
-                                    xmapax = figxs.add_axes([0.075,0.025,0.175,0.2], frameon=False)
-                                    #pdb.set_trace()
-                                    xs_pe = [pe.Stroke(linewidth=2, foreground='w'), pe.Normal()]
-                                    #pdb.set_trace()
-                                    '''
-                                    if var_dim[var] == 3:
-                                        xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    elif var_dim[var] == 4:
-                                        xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    '''
-                                    for tmp_datstr in Dataset_lst:
-                                        th_d_ind = int(tmp_datstr[8:]) 
-                                        
-                                        if var_dim[var] == 3:
-                                            xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                        elif var_dim[var] == 4:
-                                            xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    
-                                    #xmapax.plot(xsect_lon_dict[xsect_secdataset_proc],xsect_lat_dict[xsect_secdataset_proc],'r-', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc],xsect_lat_pnt_dict[xsect_secdataset_proc],'k+', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc][0],xsect_lat_pnt_dict[xsect_secdataset_proc][0],'kx', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                    xmapax.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat,'r-', alpha = 0.5, lw = 0.5)
-                                    xmapax.plot(xsect_lon_pnt_mat,xsect_lat_pnt_mat,'k+', alpha = 0.5, lw = 0.5)
-                                    xmapax.plot(xsect_lon_pnt_mat[0],xsect_lat_pnt_mat[0],'kx', alpha = 0.5, lw = 0.5)
-                                    xmapax.axis('equal')
-                                    xmapax.set_xticks([])
-                                    xmapax.set_yticks([]) 
-
-                            #else:if (nDataset == 2)&(var_dim[var] == 4):
-                            #elif (nDataset == 1):
-                            else:
-                                figxs = plt.figure()
-                                figxs.set_figheight(4*1.2)
-                                figxs.set_figwidth(8*1.5)
-                                figxs.suptitle('Cross-section: %s'%nice_varname_dict[var], fontsize = 20)
-                                plt.subplots_adjust(top=0.89,bottom=0.1,left=0.05,right=0.975,hspace=0.2,wspace=0.6)
-                                axxs = [plt.subplot(111)]
-                                paxxs = []
-                                if var_dim[var] == 4:
-                                    paxxs.append(axxs[0].pcolormesh(tmp_xsect_x[xsect_secdataset_proc],tmp_xsect_z[xsect_secdataset_proc],tmp_xsect_dat[xsect_secdataset_proc]))
-                                    axxs[0].invert_yaxis()
-                                    plt.colorbar(paxxs[0], ax = axxs[0])
-                                    set_perc_clim_pcolor_in_region(5,95,ax = axxs[0])
-                                    if do_MLD:
-                                        plt.plot(tmp_xsect_x[xsect_secdataset_proc],tmp_xsect_mld_dat[xsect_secdataset_proc],'k', lw = 0.5)
-                                
-                                elif var_dim[var] == 3:
-                                    axxs[0].axhline(0,color = 'k', lw = 0.5) 
-                                    
-                                    for xi,tmp_datstr in enumerate(Dataset_lst):axxs[0].plot(tmp_xsect_x[tmp_datstr],tmp_xsect_dat[tmp_datstr],label = dataset_lab_d[tmp_datstr])
-                                    axxs[0].legend()
-
-                                xs_xlim = np.array(axxs[0].get_xlim())
-                                xs_ylim = np.array(axxs[0].get_ylim())
-                                
-                                if var_dim[var] == 4:
-                                    xs_ylim[0] = tmp_xsect_z[xsect_secdataset_proc][~(tmp_xsect_x[xsect_secdataset_proc]*tmp_xsect_z[xsect_secdataset_proc]*tmp_xsect_dat[xsect_secdataset_proc]).mask].max()
-                                    axxs[0].set_ylim(xs_ylim)
-                                    #pdb.set_trace()
-
-                                #for xi in xsect_pnt_ind_dict[xsect_secdataset_proc]:   axxs[0].axvline(xi,color = 'k', alpha = 0.5, ls = '--') 
-
-                                for xspntlon,xspntlat,xspntd in zip (xsect_lon_pnt_mat,xsect_lat_pnt_mat,xsect_dist_pnt_mat):
-                                    axxs[0].axvline(xspntd,color = 'k', alpha = 0.5, ls = '--') 
-                                    
-                                    if var_dim[var] == 4:
-                                        axxs[0].text(xspntd,xs_ylim[0] - np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xspntlon,xspntlat)[0], rotation = 270, ha = 'left', va = 'top')
-                                        
-                                    elif var_dim[var] == 3:
-                                        axxs[0].text(xspntd,xs_ylim[0] + np.ptp(xs_ylim)*0.9   ,lon_lat_to_str(xspntlon,xspntlat)[0], rotation = 270, ha = 'left', va = 'top')
-                                       
-
-                                '''if var_dim[var] == 4:
-                                    #for xi in xsect_pnt_ind_dict[xsect_secdataset_proc]:         axxs[0].text(xi,xs_ylim[0] - xs_ylim.ptp()*0.9,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                    for xi in xsect_pnt_ind_dict[xsect_secdataset_proc]:         axxs[0].text(xi,xs_ylim[0] - np.ptp(xs_ylim)*0.9,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                elif var_dim[var] == 3:
-                                    #for xi in xsect_pnt_ind_dict[xsect_secdataset_proc]:         axxs[0].text(xi,xs_ylim[0] + xs_ylim.ptp()*0.9,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                    for xi in xsect_pnt_ind_dict[xsect_secdataset_proc]:         axxs[0].text(xi,xs_ylim[0] + np.ptp(xs_ylim)*0.9,lon_lat_to_str(xsect_lon_dict[tmp_datstr][xi],xsect_lat_dict[tmp_datstr][xi])[0], rotation = 270, ha = 'left', va = 'top')
-                                #axxs[0].set_xlim([0,xs_xlim[1]*1.01])
-                                #pdb.set_trace()
-                                '''
-                                #xmapax = figxs.add_axes([0.075,0.15,0.2,0.5], frameon=False)
-                                xmapax = figxs.add_axes([0.075,0.15,0.175,0.4], frameon=False)
-                                
-                                #pdb.set_trace()
-                                xs_pe = [pe.Stroke(linewidth=2, foreground='w'), pe.Normal()]
-                                #pdb.set_trace()
-                                '''
-                                if var_dim[var] == 3:
-                                    xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                elif var_dim[var] == 4:
-                                    xsmapconax = xmapax.contour(lon_d[1][1:-1,1:-1],lat_d[1][1:-1,1:-1],data_inst['Dataset 1'][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                '''
-                                
-                                for tmp_datstr in Dataset_lst:
-                                    th_d_ind = int(tmp_datstr[8:]) 
-                                    
-                                    if var_dim[var] == 3:
-                                        xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                    elif var_dim[var] == 4:
-                                        xsmapconax = xmapax.contour(lon_d[th_d_ind][1:-1,1:-1],lat_d[th_d_ind][1:-1,1:-1],data_inst[tmp_datstr][0][1:-1,1:-1].mask, linewidths = 0.5, colors = 'k', path_effect = xs_pe)
-                                
-
-
-                                #xmapax.plot(xsect_lon_dict[xsect_secdataset_proc],xsect_lat_dict[xsect_secdataset_proc],'r-', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc],xsect_lat_pnt_dict[xsect_secdataset_proc],'k+', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                #xmapax.plot(xsect_lon_pnt_dict[xsect_secdataset_proc][0],xsect_lat_pnt_dict[xsect_secdataset_proc][0],'kx', alpha = 0.5, lw = 0.5)#,path_effect = xs_pe)
-                                xmapax.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat,'r-', alpha = 0.5, lw = 0.5)
-                                xmapax.plot(xsect_lon_pnt_mat,xsect_lat_pnt_mat,'k+', alpha = 0.5, lw = 0.5)
-                                xmapax.plot(xsect_lon_pnt_mat[0],xsect_lat_pnt_mat[0],'kx', alpha = 0.5, lw = 0.5)
-                                xmapax.axis('equal')
-                                xmapax.set_xticks([])
-                                xmapax.set_yticks([]) 
+                            figxs = create_xsect_figure(
+                                Dataset_lst, configd, var_dim[var], nice_varname_dict[var],
+                                dataset_lab_d, xsect_secdataset_proc, tmp_xsect_x,
+                                tmp_xsect_z, tmp_xsect_dat, tmp_xsect_mld_dat, do_MLD,
+                                lon_d, lat_d, data_inst, xsect_lon_pnt_mat,
+                                xsect_lat_pnt_mat, xsect_dist_pnt_mat,
+                                xsect_psmast_lon_mat, xsect_psmast_lat_mat,
+                            )
 
 
 
