@@ -134,7 +134,7 @@ def nemo_slice_zlev(config = 'amm7',
     use_xarray_gdept = True,
     force_dim_d = None,xarr_rename_master_dict=None,
     EOS_d = None,gr_1st = None,do_match_time = True,
-    do_addtimedim = None, do_all_WW3 = False):
+    do_addtimedim = None, do_all_WW3 = False, xarr_load_meth = 'nested'):
 
     ###cp# Start initialization timing before applying defaults and preparing datasets.
     print('Initialise at ',datetime.now())
@@ -484,6 +484,7 @@ def nemo_slice_zlev(config = 'amm7',
                                                                                   xarr_rename_master_dict=xarr_rename_master_dict,
                                                                                   gr_1st = gr_1st,do_addtimedim = do_addtimedim,
                                                                                   do_all_WW3 = do_all_WW3,
+                                                                                  xarr_load_meth = xarr_load_meth,
                                                                                   define_time_dict = define_time_dict,
                                                                                   tide_harm_d = tide_harm_d)
     
@@ -6590,7 +6591,7 @@ def main():
             do_ensemble = argparse_bool_dict['do_ensemble'],do_mask = argparse_bool_dict['do_mask'],
             use_xarray_gdept = argparse_bool_dict['use_xarray_gdept'],
             force_dim_d = force_dim_d_in,xarr_rename_master_dict=xarr_rename_master_dict,EOS_d = EOS_d,gr_1st = gr_1st,
-            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'])
+            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'], xarr_load_meth=args.xarr_load_meth)
 
 
         exit()

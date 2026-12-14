@@ -126,6 +126,12 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--do_addtimedim', type=str, required=False,
                         help = 'True/False. Add a time dimension to data that lacks one. default False')
 
+    parser.add_argument('--xarr_load_meth', type=str, required=False, default='nested', choices=['nested','by_coords'],
+        help = "How xarray combines the input files. "
+        "'nested' (default): FAST. Files are joined in sorted filename order along the time dimension, without checking coordinates; "
+        "files must sort chronologically (gaps from missing files are kept as jumps in time). "
+        "'by_coords': SLOW but robust. Files are ordered and checked using their coordinate values; use if 'nested' gives wrong or odd results. "
+        "Only affects loading a single lead time (not lead time, WW3 or increment loading).")
     parser.add_argument('--do_all_WW3', type=str, required=False, help = 'True/False. Include all WW3 variables rather than the standard subset. default False')
 
     parser.add_argument('--use_xarray_gdept', type=str, required=False, help = 'True/False. Use xarray for the gdept depth array. default False')

@@ -502,6 +502,43 @@ def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
     return ncvar_names, dimensions, selectable_vars, var_dimensions
 
 
+def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
+    """
+    Open files with xarray.open_mfdataset using the chosen combine method.
+
+    'nested' concatenates the files in the order given (sorted filenames)
+    along the time dimension, and skips coordinate/metadata comparison
+    (data_vars/coords='minimal', compat='override'), which is much faster
+    for many large files. It falls back to 'by_coords' (with a message) if no
+    time dimension is found or the resulting time axis is not increasing.
+    'by_coords' orders the files by their coordinates: slower but robust.
+    """
+    import xarray
+    if xarr_load_meth not in ('nested', 'by_coords'):
+        raise ValueError("xarr_load_meth must be 'nested' or 'by_coords', not %r" % (xarr_load_meth,))
+
+    if xarr_load_meth == 'nested':
+        try:
+            with xarray.open_dataset(fnames[0]) as first:
+                tdim = next((d for d in ('time_counter', 'time', 't') if d in first.dims), None)
+        except (OSError, ValueError):
+            tdim = None  # by_coords below reports any genuine file problem
+        if tdim is None:
+            print("xarr_load_meth='nested': no time dimension found, using 'by_coords'")
+        else:
+            ds = xarray.open_mfdataset(
+                fnames, combine='nested', concat_dim=tdim, parallel=True,
+                data_vars='minimal', coords='minimal', compat='override')
+            tvals = ds[tdim].values if tdim in ds.coords else None
+            if tvals is None or len(tvals) < 2 or bool(np.all(tvals[1:] > tvals[:-1])):
+                return ds
+            ds.close()
+            print("xarr_load_meth='nested': time axis not increasing (file order?), "
+                  "falling back to 'by_coords'")
+
+    return xarray.open_mfdataset(fnames, combine='by_coords', parallel=True)
+
+
 def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, ld_lab_mat,ld_nctvar,
         force_dim_d = None,
         xarr_rename_master_dict=None,
@@ -509,7 +546,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         do_addtimedim = None,
         do_all_WW3 = False,
         define_time_dict = None,
-        tide_harm_d = None):
+        tide_harm_d = None,
+        xarr_load_meth = 'nested'):
     """
     Open the input files with xarray and catalogue their variables, dimensions and times.
 
@@ -548,6 +586,13 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         User defined times (see process_argparse_define_time).
     tide_harm_d : dict, optional
         Tidal harmonic options (see process_argparse_tide_harm_dict).
+
+    xarr_load_meth : str
+        How xarray combines the files when a single lead time is loaded:
+        'nested' (default, fast) concatenates the files in sorted filename
+        order along the time dimension, without comparing coordinates;
+        'by_coords' (slower, robust) sorts the files by their coordinate
+        values. Use 'by_coords' if file names do not sort chronologically.
 
     Returns
     -------
@@ -637,9 +682,9 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                         )
                     else:
                         xarr_dict[tmp_datstr][tmpgrid].append(
-                            xarray.open_mfdataset(fname_dict[tmp_datstr][tmpgrid], 
-                            combine='by_coords',parallel = True)) 
-                        
+                            _open_mfdataset_with_method(
+                                fname_dict[tmp_datstr][tmpgrid], xarr_load_meth))
+
                 else: # if loading different lead times. 
                     for li,(ldi,ldilab) in enumerate(zip(ldi_ind_mat, ld_lab_mat)): 
                         if tmpgrid == 'WW3':
