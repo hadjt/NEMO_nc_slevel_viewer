@@ -1098,6 +1098,8 @@ def nemo_slice_zlev(config = 'amm7',
     if verbose_debugging: print('Added variable boxes', datetime.now())
 
     mode_name_lst = ['Click','Loop']
+    mouse_loop = np.array([np.inf, np.inf])
+    print('Initial mouse_loop:', mouse_loop)
 
     ###cp# Offer only the controls supported by the loaded data and enabled features.
     func_names_lst = ['Hov/Time','Show Prof',
@@ -1950,7 +1952,7 @@ def nemo_slice_zlev(config = 'amm7',
 
     secondary_fig = None
 
-    # if using_set_array
+    # if using_set_arrayle
     # paxmap = ax[0].pcolormesh(lon_d[1],lat_d[1],lat_d[1].copy()*np.ma.masked)
     # if using_set_array
 
@@ -3741,12 +3743,57 @@ def nemo_slice_zlev(config = 'amm7',
                     secondary_fig = False
             #pdb.set_trace()# for ss in locals().keys(): print(ss)
             ###cp# Loop advances time automatically, but moving onto Click provides an immediate stop.
+
+            loop_mouse_finite = np.isfinite(mouse_loop).any()
+            loop_mouse_outside_box = False
+            loop_mouse_has_moved = False
+
+            # if mouse clicked in loop, update mouse loop 
+            if loop_mouse_finite:
+                print('mouse_loop is finite',mouse_loop)
+                #pdb.set_trace()
+
+                loop_mouse_outside_box = (((mouse_info['x']>(func_but_extent['Loop'][0]*(fig.get_window_extent().x1))) & \
+                      (mouse_info['x']<(func_but_extent['Loop'][1]*(fig.get_window_extent().x1))) & \
+                      (mouse_info['y']>(func_but_extent['Loop'][2]*(fig.get_window_extent().y1))) & \
+                      (mouse_info['y']<(func_but_extent['Loop'][3]*(fig.get_window_extent().y1)))) == False)
+                loop_mouse_has_moved = ((mouse_loop == np.array([mouse_info['x'],mouse_info['y']])).all() == False)
+
+                print('mouse outside Loop Box:',loop_mouse_outside_box)
+                print('mouse loop is finite:',loop_mouse_finite,mouse_loop)
+                print('mouse loop has moved:',loop_mouse_has_moved)
+                
+
+                if loop_mouse_outside_box == False:
+                    print('Clicked Loop, so setting mouse_loop check 1:', mouse_loop)
+                    mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
+                    mode = 'Loop'
+                #else:
+                #    pdb.set_trace()
+
+
+            # True when the click that ends Loop mode should also be actioned as a normal click
+            exit_click = False
+
             if mode == 'Loop':
+
+
                 if mouse_in_Click:
                     mode = 'Click'
                     but_name = 'Click'
                     func_but_text_han['Click'].set_color('gold')
                     func_but_text_han['Loop'].set_color('k')
+                    #if other botton pressed:
+                    # If button press is outside the loop box & 
+                    # it is not infinite
+                    # & and it has moved
+                elif loop_mouse_outside_box & loop_mouse_finite & loop_mouse_has_moved:
+                    mode = 'Click'
+                    but_name = 'Click'
+                    func_but_text_han['Click'].set_color('gold')
+                    func_but_text_han['Loop'].set_color('k') 
+                    exit_click = True
+                    print('Mouse clicked to moving to click - mouse_loop:', mouse_loop)
             if mode == 'Click':
                 #if verbose_debugging: print('mode Click, check justplot:',justplot, datetime.now())
                 if justplot == False:
@@ -3754,8 +3801,10 @@ def nemo_slice_zlev(config = 'amm7',
                     #if verbose_debugging: print('justplot false, ginput:',justplot, datetime.now())
                     
                     #tmp_press = plt.ginput(1)
-                    buttonpress = True
-                    while buttonpress: buttonpress = plt.waitforbuttonpress()
+                    # the click that exited Loop is already in mouse_info, so use it instead of waiting for another
+                    if not exit_click:
+                        buttonpress = True
+                        while buttonpress: buttonpress = plt.waitforbuttonpress()
                     #tmp_press = [[mouse_info['xdata'],mouse_info['ydata']]]
                     #print(tmp_press)
                     #tmp_press = [[mouse_info['x']/(fig.get_figwidth()*fig.get_dpi()),mouse_info['y']/(fig.get_figheight()*fig.get_dpi())]]
@@ -3763,7 +3812,7 @@ def nemo_slice_zlev(config = 'amm7',
                     #print(tmp_press)
                     
 
-                    del(buttonpress)
+                    if not exit_click: del(buttonpress)
                     #pdb.set_trace()
                     #mouse_info = {'button':event.button,'x':event.x, 'y':event.y, 'xdata':event.xdata, 'ydata':event.ydata}
             # if tmp_press is empty (button press detected from another window, persist previous location. 
@@ -6299,6 +6348,9 @@ def nemo_slice_zlev(config = 'amm7',
                             ###cp# Switching between Click and Loop resets stale views and refreshes the selected mode's panels.
                             if mode == 'Loop': 
                                 mouse_in_Click = False
+                                mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
+                                print('Clicked Loop, so setting mouse_loop check 2:', mouse_loop)
+                                #pdb.set_trace()
                             mode = but_name
                             func_but_text_han['Click'].set_color('k')
                             func_but_text_han['Loop'].set_color('k')
