@@ -2,6 +2,7 @@ NEMO_nc_slevel_viewer readme
 =========================================
 (Jonathan Tinker, Met Office, 23/10/2024)
 =========================================
+
 NEMO_nc_slevel_viewer: command-line guide
 =========================================
 
@@ -54,6 +55,22 @@ For example, load T, U and V grids:
     python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run_*/grid_T.nc" \
         --files 1 U "/data/run_*/grid_U.nc" \
         --files 1 V "/data/run_*/grid_V.nc"
+
+Shortcut: use a wildcard in the grid letter, and the viewer sorts the files
+into grids itself. The letter is read from the file name (grid_T.nc or gridT.nc,
+grids T, U, V and W), and U, V and W files are added to the dataset:
+
+    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run_*/grid_?.nc"
+
+This works for every dataset, and each pattern is read separately, so datasets
+can use different name formats:
+
+    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/amm7/*grid_?.nc" \
+        --files 2 T "/data/amm15/*grid?.nc" --configs 2 amm15
+
+Auto-detected grids are reported at start up ("Auto-detected Dataset 1 grid U").
+Files with no grid letter stay in the grid you named, and a grid given
+explicitly with --files replaces an auto-detected one.
 
 To compare AMM7 and AMM15:
 
@@ -474,3 +491,7 @@ internal defaults.
 * Run `python NEMO_nc_slevel_viewer_dev.py --help` for the options shipped
   with your checked-out version. The appended interactive-help text still
   contains some legacy examples; use this guide for current command syntax.
+
+
+
+
