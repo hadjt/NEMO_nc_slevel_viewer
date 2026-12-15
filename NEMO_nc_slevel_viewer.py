@@ -1098,9 +1098,9 @@ def nemo_slice_zlev(config = 'amm7',
     if verbose_debugging: print('Added variable boxes', datetime.now())
 
     mode_name_lst = ['Click','Loop']
-    mouse_loop = np.array([np.inf, np.inf])
-    mouse_loop_n = -1 # click number when Loop was entered, to spot any later click
-    print('Initial mouse_loop:', mouse_loop)
+    mouse_loop = np.array([np.inf, np.inf]) # click position that started Loop; inf = not in Loop
+    mouse_loop_n = -1 # click number of that click (mouse_info['n']), to detect any later click
+    if verbose_debugging: print('Initial mouse_loop:', mouse_loop)
 
     ###cp# Offer only the controls supported by the loaded data and enabled features.
     func_names_lst = ['Hov/Time','Show Prof',
@@ -3748,28 +3748,36 @@ def nemo_slice_zlev(config = 'amm7',
             #pdb.set_trace()# for ss in locals().keys(): print(ss)
             ###cp# Loop advances time automatically, but moving onto Click provides an immediate stop.
 
+            # Loop mode exit logic (replaces hover-over-Click).
+            #   While looping nothing waits for a click, so we compare the latest click (mouse_info, filled by
+            #   onclick) with the click that started Loop (mouse_loop / mouse_loop_n):
+            #     - a click inside the Loop box just refreshes the saved click (stay in Loop)
+            #     - any other click, with a different click number, leaves Loop and is then actioned as a normal click
+            #   mouse_loop is [inf, inf] when not in Loop, so this is skipped in Click mode.
+            #   The click number (not position) is used so a click at the same pixel, or one arriving
+            #   mid-frame, is not missed.
             loop_mouse_finite = np.isfinite(mouse_loop).any()
             loop_mouse_outside_box = False
             loop_mouse_has_moved = False
 
-            # if mouse clicked in loop, update mouse loop 
             if loop_mouse_finite:
-                print('mouse_loop is finite',mouse_loop)
-                #pdb.set_trace()
+                if verbose_debugging: print('mouse_loop is finite',mouse_loop)
 
+                # is the latest click (pixels) outside the Loop button box (fraction of figure)?
                 loop_mouse_outside_box = (((mouse_info['x']>(func_but_extent['Loop'][0]*(fig.get_window_extent().x1))) & \
                       (mouse_info['x']<(func_but_extent['Loop'][1]*(fig.get_window_extent().x1))) & \
                       (mouse_info['y']>(func_but_extent['Loop'][2]*(fig.get_window_extent().y1))) & \
                       (mouse_info['y']<(func_but_extent['Loop'][3]*(fig.get_window_extent().y1)))) == False)
+                # has there been a click since Loop was started/refreshed?
                 loop_mouse_has_moved = (mouse_info['n'] != mouse_loop_n)
 
-                print('mouse outside Loop Box:',loop_mouse_outside_box)
-                print('mouse loop is finite:',loop_mouse_finite,mouse_loop)
-                print('mouse loop has moved:',loop_mouse_has_moved)
+                if verbose_debugging: print('mouse outside Loop Box:',loop_mouse_outside_box)
+                if verbose_debugging: print('mouse loop is finite:',loop_mouse_finite,mouse_loop)
+                if verbose_debugging: print('mouse loop has moved:',loop_mouse_has_moved)
                 
 
                 if loop_mouse_outside_box == False:
-                    print('Clicked Loop, so setting mouse_loop check 1:', mouse_loop)
+                    if verbose_debugging: print('Clicked Loop, so setting mouse_loop check 1:', mouse_loop)
                     mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
                     mouse_loop_n = mouse_info['n']
                     mode = 'Loop'
@@ -3799,7 +3807,7 @@ def nemo_slice_zlev(config = 'amm7',
                     func_but_text_han['Click'].set_color('gold')
                     func_but_text_han['Loop'].set_color('k') 
                     exit_click = True
-                    print('Mouse clicked to moving to click - mouse_loop:', mouse_loop)
+                    if verbose_debugging: print('Mouse clicked to moving to click - mouse_loop:', mouse_loop)
             if mode == 'Click':
                 #if verbose_debugging: print('mode Click, check justplot:',justplot, datetime.now())
                 if justplot == False:
