@@ -1101,8 +1101,9 @@ def nemo_slice_zlev(config = 'amm7',
     #   The names are the internal keys (hit-testing in func_but_extent, dispatch, help),
     #   mode_label_d gives the text drawn on each button.
     #   mode is 'Click' (stopped, waiting for a click) or 'Loop' (playing in direction loop_dir: +1 or -1).
-    mode_name_lst = ['Time: first','Time: back','Time: stop','Time: fwd','Time: last']
-    mode_label_d = {'Time: first':'|◀','Time: back':'◀','Time: stop':'■','Time: fwd':'▶','Time: last':'▶|'}
+    # Time transport buttons, in display order: first, loop back, step back, stop, step forward, loop forward, last
+    mode_name_lst = ['Time: first','Time: back','Time: step back','Time: stop','Time: step fwd','Time: fwd','Time: last']
+    mode_label_d = {'Time: first':'|◀','Time: back':'◀◀','Time: step back':'◀','Time: stop':'■','Time: step fwd':'▶','Time: fwd':'▶▶','Time: last':'▶|'}
     loop_dir = 1
     mouse_loop = np.array([np.inf, np.inf]) # click position that started Loop; inf = not in Loop
     mouse_loop_n = -1 # click number of that click (mouse_info['n']), to detect any later click
@@ -6299,7 +6300,7 @@ def nemo_slice_zlev(config = 'amm7',
                             save_figure_funct()
 
                         elif but_name in mode_name_lst:
-                            ###cp# Time transport: play forwards/backwards (Loop), or stop / jump to first / last (Click).
+                            ###cp# Time transport: loop forwards/backwards (Loop), or stop / step one frame / jump to first / last (Click).
                             if but_name in ['Time: fwd','Time: back']:
                                 # record the click number when starting to play, so a later click can be detected. 
                                 # While playing this branch is re-run every frame with the stale press, 
@@ -6315,6 +6316,9 @@ def nemo_slice_zlev(config = 'amm7',
                                 mode = 'Click'
                                 if but_name == 'Time: first': ti = 0
                                 if but_name == 'Time: last': ti = ntime - 1
+                                # step one time frame (wrapping), then stay stopped
+                                if but_name == 'Time: step fwd': ti = (ti + 1) % ntime
+                                if but_name == 'Time: step back': ti = (ti - 1) % ntime
                             for tmp_funcname in mode_name_lst: func_but_text_han[tmp_funcname].set_color('k')
                             if mode == 'Loop':
                                 func_but_text_han[but_name].set_color('gold')

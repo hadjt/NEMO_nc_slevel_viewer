@@ -31,7 +31,7 @@ and the U, V and W files are found automatically (for any dataset, see COMMAND_L
 
 python NEMO_nc_slevel_viewer.py amm7  "/path/to/files*grid_?.nc"
 
-Time can be controlled with the |< < ■ > >| buttons (first, play back, stop, play forward, last), as in ncview. 
+Time can be controlled with the |< << < ■ > >> >| buttons (first, loop back, step back, stop, step forward, loop forward, last), as in ncview. 
 Clicking anywhere else stops the playing and is actioned.
 
 Example useage:

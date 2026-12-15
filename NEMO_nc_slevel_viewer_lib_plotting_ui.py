@@ -1043,13 +1043,13 @@ def get_help_text(help_type,help_but):
             help_text = help_text + 'Right clicking gives a window where you can select which MLD variable within the file you would like to plot.'
             help_text = help_text + ''
             help_text = help_text + ''
-        elif help_but in ['Time: first','Time: back','Time: stop','Time: fwd','Time: last']:
-            help_text = help_text + 'Time controls (like ncview): |< jumps to the first time, < plays backwards, ■ stops, > plays forwards '
-            help_text = help_text + 'and >| jumps to the last time. The active mode is highlighted in yellow. '
+        elif help_but in ['Time: first','Time: back','Time: step back','Time: stop','Time: step fwd','Time: fwd','Time: last']:
+            help_text = help_text + 'Time controls (like ncview): |< jumps to the first time, << loops backwards, < steps back one time, ■ stops, '
+            help_text = help_text + '> steps forward one time, >> loops forwards and >| jumps to the last time. The active mode is highlighted in yellow. '
             help_text = help_text + 'When stopped, the program waits for the user to click on a button or an axis. '
-            help_text = help_text + 'When playing, the times cycle automatically (wrapping at either end) until stopped.\n\n'
+            help_text = help_text + 'When looping, the times cycle automatically (wrapping at either end) until stopped.\n\n'
             help_text = help_text + 'To stop, click ■, or click anywhere else (that click is then actioned as normal). '
-            help_text = help_text + 'Clicking one of the time buttons while playing changes direction, stops or jumps. '
+            help_text = help_text + 'Clicking one of the time buttons while looping changes direction, stops, steps or jumps. '
         elif help_but.split(' ')[0] == 'Dataset':
             help_text = help_text + 'Change between Datasets.'
         elif help_but.split('-')[0] == 'Dat':
@@ -1302,11 +1302,11 @@ def load_nemo_slice_zlev_helptext():
 
     Time controls: Play and Stop
     ==================
-    The buttons at the bottom left (|<  <  ■  >  >|) work like ncview: first time, play backwards, stop, play forwards, last time.
+    The buttons at the bottom left (|<  <<  <  ■  >  >>  >|) work like ncview: first time, loop backwards, step back one time, stop, step forward one time, loop forwards, last time.
     When stopped (the default), the program awaits a mouse click to continue. 
-    When playing, the timeslices are cycled through, wrapping at either end. The program does not await a mouse click to continue, 
-    so clicking on any other button or axis stops the playing, and that click is then actioned as normal. 
-    Clicking a time button while playing changes direction, stops, or jumps to the first/last time. 
+    When looping, the timeslices are cycled through, wrapping at either end. The program does not await a mouse click to continue, 
+    so clicking on any other button or axis stops the looping, and that click is then actioned as normal. 
+    Clicking a time button while looping changes direction, stops, steps, or jumps to the first/last time. 
     
     Zooming
     =======
