@@ -26,6 +26,14 @@ if passing any wildcards, embed in ""
 
 You (currently) always need to provide the T grid files, but then can add other grids.
 
+If the file name has the grid in it (grid_T.nc or gridT.nc), put a wildcard in place of the grid letter, 
+and the U, V and W files are found automatically (for any dataset, see COMMAND_LINE_GUIDE.txt):
+
+python NEMO_nc_slevel_viewer.py amm7  "/path/to/files*grid_?.nc"
+
+Time can be controlled with the |< < ■ > >| buttons (first, play back, stop, play forward, last), as in ncview. 
+Clicking anywhere else stops the playing and is actioned.
+
 Example useage:
 ====================
 

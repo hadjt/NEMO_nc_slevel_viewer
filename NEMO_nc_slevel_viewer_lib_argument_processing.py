@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 
-import glob,argparse,textwrap
+import glob,argparse,textwrap,re
 
 computername = socket.gethostname()
 comp = 'linux'
@@ -71,7 +71,7 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
 
 
-    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), str(grid), str(path to files). e.g. --files 1 U "/path/*U.nc"')
+    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), str(grid), str(path to files). e.g. --files 1 U "/path/*U.nc". If the pattern also matches other grids (e.g. "*grid_?.nc"), U, V and W files are detected from grid_X / gridX in the file names.')
     parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of another dataset (the positional config is dataset 1), e.g. --configs 2 AMM7. Requires: int(dataset number), str(config). Configs: AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT, ORCA12, GCOAST, AMM7CMEMS, AMM15CMEMS...')
     parser.add_argument('--th', action='append', nargs='+',help = 'Thinning, subsetting and cut-out options. Requires: [int(dataset number)] str(option) value; dataset 1 settings apply to all datasets unless overridden. '
                         'Options: dxy/dx/dy (every nth point), df/f0/f1 (file step, first, last), x0/x1/y0/y1 (index range), '
@@ -322,12 +322,38 @@ def process_argparse_ensure_t_or_f(bool_text, argparse_arg):
         exit(1)
 
 
+def split_files_by_grid(file_lst, gr_default):
+    """
+    Split a file list by the grid letter in the file name (grid_T.nc or gridT.nc).
+
+    Files with no recognised grid letter stay with gr_default. Each pattern is
+    handled separately, so different datasets can use different name formats.
+
+    Returns
+    -------
+    dict : {grid: [files]}, e.g. {'T': [...], 'U': [...]}
+    """
+    out = {}
+    for ss in file_lst:
+        tmp_match = re.search(r'grid_?([TUVW])\.nc[^/]*$', ss)
+        tmp_gr = tmp_match.group(1) if tmp_match else gr_default
+        if tmp_gr == gr_default[0]: tmp_gr = gr_default
+        out.setdefault(tmp_gr, []).append(ss)
+    return out
+
+
 def process_argparse_fname_dict(args,gr_1st):
     """
     Build the dictionary of input files for every dataset and grid, expanding wildcards.
 
     Dataset 1 uses args.fname_lst (newline separated patterns) for grid gr_1st.
     Other datasets and grids come from --files (dataset number, grid, file pattern).
+
+    If a pattern matches files for several grids (e.g. "*grid_?.nc"), the files are
+    split by the grid letter in the file name (grid_T.nc or gridT.nc), and the U, V
+    and W files are added as extra grids of that dataset. Each pattern is split
+    independently, so datasets can use different name formats. Grids given
+    explicitly with --files are not overwritten by auto-detected ones.
 
     Parameters
     ----------
@@ -365,10 +391,17 @@ def process_argparse_fname_dict(args,gr_1st):
     fname_dict = {}
     fname_dict['Dataset 1'] = {}
 
-    fname_dict['Dataset 1'][gr_1st] = fname_lst
+    # If a pattern matches several grids (e.g. "*grid_?.nc"), the files are split by the
+    # grid letter in their names, and U, V, W files become extra grids of the dataset.
+    # Grids given explicitly with --files are not overwritten.
+    fname_dict['Dataset 1'][gr_1st] = []
+    for tmp_gr, tmp_lst in split_files_by_grid(fname_lst, gr_1st).items():
+        fname_dict['Dataset 1'][tmp_gr] = tmp_lst
+        if tmp_gr != gr_1st: print('Auto-detected Dataset 1 grid %s: %i files'%(tmp_gr,len(tmp_lst)))
 
     if args.files is not None:
-        #for ss in np.unique([tmparr[0] for tmparr in args.Obs_dict])
+        tmp_explicit_grids = set()
+        tmp_auto_grids = []
         # cycle through input argument list elements
         for tmparr in args.files:
 
@@ -394,11 +427,23 @@ def process_argparse_fname_dict(args,gr_1st):
             
 
             fname_dict[tmp_datstr][tmp_grid] = np.sort(sec_fname_lst)
+            tmp_explicit_grids.add((tmp_datstr,tmp_grid))
+
+            # auto-detect other grids matched by the same pattern, unless given explicitly
+            for tmp_gr, tmp_lst in split_files_by_grid(sec_fname_lst, tmp_grid).items():
+                if tmp_gr == tmp_grid:
+                    fname_dict[tmp_datstr][tmp_grid] = np.sort(tmp_lst)
+                else:
+                    tmp_auto_grids.append((tmp_datstr,tmp_gr,np.sort(tmp_lst)))
             #pdb.set_trace()
 
             if len(fname_dict[tmp_datstr][tmp_grid]) == 0: 
                 print('\n\nNo Files for %s %s = %s\n\n'%(tmp_datstr,tmp_grid,tmp_files))
                 pdb.set_trace()
+        for tmp_datstr,tmp_gr,tmp_lst in tmp_auto_grids:
+            if (tmp_datstr,tmp_gr) in tmp_explicit_grids: continue
+            fname_dict[tmp_datstr][tmp_gr] = tmp_lst
+            print('Auto-detected %s grid %s: %i files'%(tmp_datstr,tmp_gr,len(tmp_lst)))
         if len(fname_dict.keys()) > 1:load_second_files = True
 
     return fname_dict, load_second_files

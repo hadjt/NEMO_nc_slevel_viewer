@@ -4964,19 +4964,20 @@ def nemo_slice_zlev(config = 'amm7',
                                 print('Xsect: ginput exited')
                                 xs0 = datetime.now()
 
-
+                                #Estimate each dataset's median diagonal grid spacing in degrees.
                                 xs_pred_med_diag_gridspace_dict = predicted_median_grid_spacing_by_dataset(
                                     Dataset_lst, lon_d, lat_d
                                 )
                                 xs_pred_med_diag_gridspace_min = np.min([xs_pred_med_diag_gridspace_dict[tmp_datstr] for tmp_datstr in Dataset_lst])
 
 
-                                #try: 
 
-
+                                #Sample clicked lon/lat segments and calculate their cumulative distances.
                                 xsect_path = build_xsect_master_path(
                                     xsectloc_lst, xs_pred_med_diag_gridspace_min
                                 )
+
+                                #extract properies of the cross-section path
                                 xsect_lon_pnt_lst = xsect_path["xsect_lon_pnt_lst"]
                                 xsect_lat_pnt_lst = xsect_path["xsect_lat_pnt_lst"]
                                 xsect_lon_pnt_mat = xsect_path["xsect_lon_pnt_mat"]
@@ -4995,14 +4996,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 nxsect_psmast = xsect_psmast_lon_mat.size
 
-                                '''
-                                plt.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat)
-                                plt.plot(xsect_lon_pnt_mat,xsect_lat_pnt_mat,'x')
-                                plt.plot(xsect_lon_pnt_mat[0],xsect_lat_pnt_mat[0],'+')
-                                plt.show()
-                                
-                                '''
-
                                 ##################################################
                                 ## xs_ind_sel_meth (2026/2/23)
                                 ## Two methods for selecting indices.
@@ -5014,6 +5007,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 ##      segments are rejected if either end is outside the lon/lat mat. In which case
                                 ##      xs_ind_sel_meth is better. 
                                 ##          
+                                
                                 xs_ind_sel_meth = 3
 
                                 if xs_ind_sel_meth in [2,3]:
@@ -5119,8 +5113,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     for tmp_datstr in Dataset_lst:ax[3].plot(np.ma.array(xsect_ind_xypos_d[tmp_datstr]['lon'],mask = np.array(xsect_ind_xypos_d[tmp_datstr]['valid']) == False),xsect_ind_xypos_d[tmp_datstr]['lat'], lw = 2)
                                     plt.show()
 
-
-
                                     
                                     '''
 
@@ -5141,7 +5133,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                                     #nxsect_psmast
                                     #############################################################
-
+                                    # Keep the first sample in each consecutive run of identical grid cells.
                                     xsect_ind_d = deduplicate_xsect_index_samples(
                                         xsect_ind_raw_d, Dataset_lst, nxsect_psmast
                                     )
@@ -5176,14 +5168,10 @@ def nemo_slice_zlev(config = 'amm7',
                                         xsect_ax_pnt_lst = []
                                         xsect_ii_pnt_lst = []
                                         xsect_jj_pnt_lst = []
-                                        #xsect_lon_pnt_lst = []
-                                        #xsect_lat_pnt_lst = []
+                                        
                                         for tmpxsectloc in xsectloc_lst: 
                                             #### if fig zorder = 1
-                                            '''
-                                            tmpxsect_ax,tmpxsect_ii,tmpxsect_jj,tmpxsect_ti,tmpxsect_zz, tmpxsect_sel_xlocval,tmpxsect_sel_ylocval = indices_from_ginput_ax(ax,tmpxsectloc[0],tmpxsectloc[1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
-                                            pdb.set_trace()
-                                            '''
+                                            
                                             #### if fig zorder = -5
                                             tmpxsect_jj,tmpxsect_ii,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpxsectloc[0],tmpxsectloc[1])
                                             tmpxsect_ii = int(tmpxsect_ii)
@@ -5196,8 +5184,7 @@ def nemo_slice_zlev(config = 'amm7',
                                             xsect_ax_pnt_lst.append(tmpxsect_ax)
                                             xsect_ii_pnt_lst.append(tmpxsect_ii)
                                             xsect_jj_pnt_lst.append(tmpxsect_jj)
-                                            #xsect_lon_pnt_lst.append(tmpxsectloc[0])
-                                            #xsect_lat_pnt_lst.append(tmpxsectloc[1])
+                                            
 
                                         
                                         xsect_jjii_npnt = len(xsect_ii_pnt_lst)
@@ -5210,9 +5197,7 @@ def nemo_slice_zlev(config = 'amm7',
                                         xsect_ax_pnt_d = {}
                                         xsect_ii_pnt_d = {}
                                         xsect_jj_pnt_d = {}
-                                        #xsect_lon_pnt_d = {} 
-                                        #xsect_lat_pnt_d = {}
-                                        #xsect_jjii_npnt_d = {}
+                                        
 
                                         for tmp_datstr in Dataset_lst:
                                             th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
@@ -5221,13 +5206,6 @@ def nemo_slice_zlev(config = 'amm7',
                                             xsect_ax_pnt_d[th_d_ind] = []
                                             xsect_ii_pnt_d[th_d_ind] = []
                                             xsect_jj_pnt_d[th_d_ind] = []
-                                            #xsect_lon_pnt_d[th_d_ind] = []
-                                            #xsect_lat_pnt_d[th_d_ind] = []
-                                            '''
-                                            tmpxsect_jj,tmpxsect_ii,__ = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,tmpxsectloc[0],tmpxsectloc[1])
-                                                
-                                            
-                                            '''
 
                                             for tmpxsectloc in xsectloc_lst: 
                                                 #pdb.set_trace()
@@ -5246,12 +5224,7 @@ def nemo_slice_zlev(config = 'amm7',
                                                 #xsect_lat_pnt_d[th_d_ind].append(tmpxsectloc[1])
 
 
-                                            #xsect_jjii_npnt_d[th_d_ind]= len(xsect_ii_pnt_d[th_d_ind])
-                                        '''
-                                        for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):plt.plot(xsect_ii_pnt_d[th_d_ind],xsect_jj_pnt_d[th_d_ind],'.-')
-                                        plt.show()
-                                        
-                                        '''
+                                    
 
                                         del(xsect_ii_pnt_d)
                                         del(xsect_jj_pnt_d)
@@ -5275,32 +5248,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     
                                         xsect_lon_pnt_mat = lon_d[1][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
                                         xsect_lat_pnt_mat = lat_d[1][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
-                                    """
-                                    elif do_adjacent_map & Sec_regrid & (secdataset_proc in Dataset_lst):
                                     
-                                        #try:
-                                        xsect_lon_pnt_mat_d = {}
-                                        xsect_lat_pnt_mat_d = {}
-                                        for th_d_ind in range(1,nDataset+1): xsect_lon_pnt_mat_d[th_d_ind] = lon_d[th_d_ind][[xsect_jj_pnt_d[th_d_ind]],[xsect_ii_pnt_d[th_d_ind]]][0,:]
-                                        for th_d_ind in range(1,nDataset+1): xsect_lat_pnt_mat_d[th_d_ind] = lat_d[th_d_ind][[xsect_jj_pnt_d[th_d_ind]],[xsect_ii_pnt_d[th_d_ind]]][0,:]
-                                        #except:
-                                        #    pdb.set_trace()
-                                    """
-                                    '''
-                                    for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):plt.plot(xsect_lon_pnt_mat_d[th_d_ind],xsect_lat_pnt_mat_d[th_d_ind])                                
-                                    plt.show()
-                                    
-                                    '''
-                                    
-
-
-                                    '''
-                                    try:
-                                        xsect_lon_pnt_mat = lon_d[sec_th_d_ind][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
-                                        xsect_lat_pnt_mat = lat_d[sec_th_d_ind][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
-                                    except:
-                                        pdb.set_trace()
-                                    '''
                                     xsect_lon_dict = {}
                                     xsect_lat_dict = {}
                                     xsect_lon_pnt_dict = {}
@@ -5320,20 +5268,9 @@ def nemo_slice_zlev(config = 'amm7',
                                     for tmp_datstr in Dataset_lst:
 
                                         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-                                        
-                                        #xsect_lon_pnt_mat = lon_d[th_d_ind][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
-                                        #xsect_lat_pnt_mat = lat_d[th_d_ind][[xsect_jj_pnt_lst],[xsect_ii_pnt_lst]][0,:]
-
-
+                                      
 
                                         tmpnlat, tmpnlon = domsize[th_d_ind] # lat_d[th_d_ind].shape
-                                        #th_d_ind1 = int(tmp_datstr1[-1])
-                                        #t#h_d_ind1 = int(tmp_datstr1[8:])
-
-                                        #xs1 = datetime.now()
-                                        #if configd[int(secdataset_proc[8:])].lower() in ['amm7','amm15','co9p2','gulf18','orca025']:
-                                        #if True:
-
                                         tmp_xsect_valid_ind = []
                                         xsect_valid_ind_lst = []
                                         xsect_ii_ind_lst = []
@@ -5343,7 +5280,7 @@ def nemo_slice_zlev(config = 'amm7',
                                         tmp_xsect_jj_pnt_dict = []
                                         tmp_xsect_valid_pnt_dict = []
 
-                                        #convert selected  points into lon lat points for current grid
+                                        #convert selected points into lon lat points for current grid
                                         for xi in range(xsect_jjii_npnt):
 
                                             #pdb.set_trace()
@@ -5372,11 +5309,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                         #pdb.set_trace()
                                         for xi in range(xsect_jjii_npnt-1):
-
-                                            #pdb.set_trace()
-
-                                            #tmp_ii = (xsect_lon_pnt_mat[xi] - lon_d[th_d_ind]**2) + (xsect_lat_pnt_mat[xi] - lat_d[th_d_ind]**2)
-                                            #tmp_xsect_ii_ind,tmp_xsect_jj_ind = profile_line( xsect_ii_pnt_lst[xi:xi+2],xsect_jj_pnt_lst[xi:xi+2], ni = tmpnlat )
                                             tmp_xsect_ii_ind,tmp_xsect_jj_ind = profile_line( xsect_ii_pnt_dict[tmp_datstr][xi:xi+2],xsect_jj_pnt_dict[tmp_datstr][xi:xi+2], ni = tmpnlat )
                                             # if both endpoints of the profile line are valid, 
                                             # the points of the line are also valid, so valid is True
@@ -5384,7 +5316,6 @@ def nemo_slice_zlev(config = 'amm7',
                                                 tmp_xsect_valid_ind = np.ones(tmp_xsect_ii_ind.shape).astype('bool')
                                             else:
                                                 tmp_xsect_valid_ind = np.zeros(tmp_xsect_ii_ind.shape).astype('bool')
-                                                #pdb.set_trace()
                                             xsect_valid_ind_lst.append(tmp_xsect_valid_ind)
                                             xsect_ii_ind_lst.append(tmp_xsect_ii_ind)
                                             xsect_jj_ind_lst.append(tmp_xsect_jj_ind)
@@ -5396,9 +5327,6 @@ def nemo_slice_zlev(config = 'amm7',
                                         xsect_jj_ind_mat = np.concatenate(xsect_jj_ind_lst)
 
 
-
-                                        
-                                        #pdb.set_trace()
                                         nxsect = xsect_ii_ind_mat.size
 
                                         xsect_lon_mat = lon_d[th_d_ind][[xsect_jj_ind_mat],[xsect_ii_ind_mat]][0,:]
@@ -5423,9 +5351,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                         xsect_degdist_dict[tmp_datstr] = xsect_degdist_mat
 
-                                    #except:
-                                    #    pdb.set_trace()
-                                #pdb.set_trace()
 
                             xs1 = datetime.now()
                             print('Xsect: indices processed: %s'%(xs1 - xs0))
@@ -5442,14 +5367,16 @@ def nemo_slice_zlev(config = 'amm7',
                             '''
                             xs_map_ax_lst = [ax[0].plot(xsect_lon_pnt_lst,xsect_lat_pnt_lst,'r.')]
                             xs_map_ax_lst.append(ax[0].plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat,'r-'))
-                            #xs_map_ax_lst.append(ax[0].plot(xsect_lon_pnt_dict[xsect_secdataset_proc],xsect_lat_pnt_dict[xsect_secdataset_proc],'ko-'))
 
                             fig.canvas.draw_idle()
                             if verbose_debugging: print('Canvas flush', datetime.now())
                             fig.canvas.flush_events()
                             if verbose_debugging: print('Canvas drawn and flushed', datetime.now())
 
-            
+                            # extract_xsect_data: distance, depth, field and optional MLD dictionaries for plotting.
+                            #Dimensions 4 and 3 denote fields with and without depth, respectively.
+                            #Sampling and dimension-specific masking follow the existing viewer behaviour.
+                            
                             try:
                                 tmp_xsect_x,tmp_xsect_z,tmp_xsect_dat,tmp_xsect_mld_dat = extract_xsect_data(
                                     Dataset_lst, var_dim[var], data_inst, grid_dict,
