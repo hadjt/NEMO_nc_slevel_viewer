@@ -528,7 +528,8 @@ def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
         else:
             ds = xarray.open_mfdataset(
                 fnames, combine='nested', concat_dim=tdim, parallel=True,
-                data_vars='minimal', coords='minimal', compat='override')
+                data_vars='minimal', coords='minimal', compat='override',
+                drop_variables=_DROP_TIME_VARS)
             tvals = ds[tdim].values if tdim in ds.coords else None
             if tvals is None or len(tvals) < 2 or bool(np.all(tvals[1:] > tvals[:-1])):
                 return ds
@@ -536,7 +537,13 @@ def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
             print("xarr_load_meth='nested': time axis not increasing (file order?), "
                   "falling back to 'by_coords'")
 
-    return xarray.open_mfdataset(fnames, combine='by_coords', parallel=True)
+    return xarray.open_mfdataset(fnames, combine='by_coords', parallel=True,
+                                 drop_variables=_DROP_TIME_VARS)
+
+
+# NEMO time_centered (and its bounds) are not used; the viewer uses time_counter.
+# Dropping them avoids concat errors when files don't all contain them.
+_DROP_TIME_VARS = ['time_centered', 'time_centered_bounds']
 
 
 def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, ld_lab_mat,ld_nctvar,

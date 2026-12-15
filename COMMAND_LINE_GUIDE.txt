@@ -64,6 +64,10 @@ can use different name formats:
         --files 2 T "/data/amm15/*grid?.nc" --configs 2 amm15
 
 Auto-detected grids are reported at start up ("Auto-detected Dataset 1 grid U").
+For datasets 2 and above the grid can be left out, and defaults to T:
+
+    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run1/*grid[TUVW]*" \
+        --files 2 "/data/run2/*grid[TUVW]*"
 Files with no grid letter stay in the grid you named, and a grid given
 explicitly with --files replaces an auto-detected one.
 

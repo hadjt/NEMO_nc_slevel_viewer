@@ -71,7 +71,7 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
 
 
-    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), str(grid), str(path to files). e.g. --files 1 U "/path/*U.nc". If the pattern also matches other grids (e.g. "*grid_?.nc"), U, V and W files are detected from grid_X / gridX in the file names.')
+    parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), [str(grid)], str(path to files); the grid can be left out if the pattern has the grid letter wildcarded, e.g. --files 2 "/path/*grid[TUVW]*". e.g. --files 1 U "/path/*U.nc". If the pattern also matches other grids (e.g. "*grid_?.nc"), U, V and W files are detected from grid_X / gridX in the file names.')
     parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of another dataset (the positional config is dataset 1), e.g. --configs 2 AMM7. Requires: int(dataset number), str(config). Configs: AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT, ORCA12, GCOAST, AMM7CMEMS, AMM15CMEMS...')
     parser.add_argument('--th', action='append', nargs='+',help = 'Thinning, subsetting and cut-out options. Requires: [int(dataset number)] str(option) value; dataset 1 settings apply to all datasets unless overridden. '
                         'Options: dxy/dx/dy (every nth point), df/f0/f1 (file step, first, last), x0/x1/y0/y1 (index range), '
@@ -335,7 +335,7 @@ def split_files_by_grid(file_lst, gr_default):
     """
     out = {}
     for ss in file_lst:
-        tmp_match = re.search(r'grid_?([TUVW])\.nc[^/]*$', ss)
+        tmp_match = re.search(r'grid_?([TUVW])(?![A-Za-z])', os.path.basename(ss))
         tmp_gr = tmp_match.group(1) if tmp_match else gr_default
         if tmp_gr == gr_default[0]: tmp_gr = gr_default
         out.setdefault(tmp_gr, []).append(ss)
@@ -409,6 +409,9 @@ def process_argparse_fname_dict(args,gr_1st):
             tmp_datstr = 'Dataset ' + tmparr[0]
             #Add sub dictionary if not present 
             if tmp_datstr not in fname_dict.keys():fname_dict[tmp_datstr] = {}
+            if len(tmparr)==2:
+                # --files N pattern: no grid given, so use T and auto-detect the other grids
+                tmparr = [tmparr[0], 'T', tmparr[1]]
             if len(tmparr)!=3:
                 print('arg error: (files):', tmparr)
 
