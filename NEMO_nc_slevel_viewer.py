@@ -1097,7 +1097,13 @@ def nemo_slice_zlev(config = 'amm7',
 
     if verbose_debugging: print('Added variable boxes', datetime.now())
 
-    mode_name_lst = ['Click','Loop']
+    # Time transport buttons (ncview style): first, play backwards, stop, play forwards, last.
+    #   The names are the internal keys (hit-testing in func_but_extent, dispatch, help),
+    #   mode_label_d gives the text drawn on each button.
+    #   mode is 'Click' (stopped, waiting for a click) or 'Loop' (playing in direction loop_dir: +1 or -1).
+    mode_name_lst = ['Time: first','Time: back','Time: stop','Time: fwd','Time: last']
+    mode_label_d = {'Time: first':'|◀','Time: back':'◀','Time: stop':'■','Time: fwd':'▶','Time: last':'▶|'}
+    loop_dir = 1
     mouse_loop = np.array([np.inf, np.inf]) # click position that started Loop; inf = not in Loop
     mouse_loop_n = -1 # click number of that click (mouse_info['n']), to detect any later click
     if verbose_debugging: print('Initial mouse_loop:', mouse_loop)
@@ -1263,8 +1269,15 @@ def nemo_slice_zlev(config = 'amm7',
 
         if tmp_funcname == 'Dataset 1': tmp_dx_gap = 0.01
 
+        # narrow, closely spaced time transport buttons
+        if tmp_funcname in mode_name_lst:
+            tmpfunc_but_dx1 = 0.025
+            tmp_dx_gap = 0.005
+
         if vi == 0: 
             tmp_lhs = 0.15
+            # time transport buttons start at the left edge of the map axes
+            if tmp_funcname in mode_name_lst: tmp_lhs = ax[0].get_position().x0
         else:
             tmp_lhs = tmp_rhs + tmp_dx_gap
         tmp_rhs = tmp_lhs + tmpfunc_but_dx1
@@ -1295,6 +1308,9 @@ def nemo_slice_zlev(config = 'amm7',
         #add button names
         func_but_text_han[funcname] = clickax.text((func_but_extent[funcname][0]+func_but_extent[funcname][1])/2,(func_but_extent[funcname][2]+func_but_extent[funcname][3])/2,funcname, ha = 'center', va = 'center')
     
+    # draw the transport symbols instead of the internal names
+    for tmp_funcname in mode_name_lst: func_but_text_han[tmp_funcname].set_text(mode_label_d[tmp_funcname])
+
     if nDataset>2:
         tmpdataset_oper = '-'
         for tmp_funcname in secdataset_proc_list: # [...'Dataset 3', 'Dataset 4', 'Dat1-Dat2', 'Dat1-Dat3', 'Dat1-Dat4', ...]
@@ -1325,8 +1341,8 @@ def nemo_slice_zlev(config = 'amm7',
 
     func_but_text_han['waiting'] = clickax.text(0.01,0.995,'Working', color = 'r', va = 'top') # clwaithandles
     
-    # Set intial mode to be Click
-    func_but_text_han['Click'].set_color('gold')
+    # Set intial mode to be Click (stopped)
+    func_but_text_han['Time: stop'].set_color('gold')
 
     func_but_text_han['Depth level'].set_color('k')
     func_but_text_han['Surface'].set_color('k')
@@ -3748,41 +3764,43 @@ def nemo_slice_zlev(config = 'amm7',
             #pdb.set_trace()# for ss in locals().keys(): print(ss)
             ###cp# Loop advances time automatically, but moving onto Click provides an immediate stop.
 
-            # Loop mode exit logic (replaces hover-over-Click).
-            #   While looping nothing waits for a click, so we compare the latest click (mouse_info, filled by
-            #   onclick) with the click that started Loop (mouse_loop / mouse_loop_n):
-            #     - a click inside the Loop box just refreshes the saved click (stay in Loop)
-            #     - any other click, with a different click number, leaves Loop and is then actioned as a normal click
-            #   mouse_loop is [inf, inf] when not in Loop, so this is skipped in Click mode.
+            # Loop (playing) mode click handling.
+            #   While playing nothing waits for a click, so we compare the latest click (mouse_info, filled by
+            #   onclick) with the number of the last click we have handled (mouse_loop_n):
+            #     - a new click on one of the transport buttons stays in Loop and is actioned (e.g. change
+            #       direction, stop, first, last)
+            #     - a new click anywhere else leaves Loop and is also actioned as a normal click
+            #   mouse_loop is [inf, inf] when not in Loop, so this is skipped in Click (stopped) mode.
             #   The click number (not position) is used so a click at the same pixel, or one arriving
             #   mid-frame, is not missed.
             loop_mouse_finite = np.isfinite(mouse_loop).any()
             loop_mouse_outside_box = False
             loop_mouse_has_moved = False
+            loop_strip_click = False
 
             if loop_mouse_finite:
                 if verbose_debugging: print('mouse_loop is finite',mouse_loop)
 
-                # is the latest click (pixels) outside the Loop button box (fraction of figure)?
-                loop_mouse_outside_box = (((mouse_info['x']>(func_but_extent['Loop'][0]*(fig.get_window_extent().x1))) & \
-                      (mouse_info['x']<(func_but_extent['Loop'][1]*(fig.get_window_extent().x1))) & \
-                      (mouse_info['y']>(func_but_extent['Loop'][2]*(fig.get_window_extent().y1))) & \
-                      (mouse_info['y']<(func_but_extent['Loop'][3]*(fig.get_window_extent().y1)))) == False)
-                # has there been a click since Loop was started/refreshed?
+                # has there been a click since the last one handled?
                 loop_mouse_has_moved = (mouse_info['n'] != mouse_loop_n)
 
-                if verbose_debugging: print('mouse outside Loop Box:',loop_mouse_outside_box)
-                if verbose_debugging: print('mouse loop is finite:',loop_mouse_finite,mouse_loop)
-                if verbose_debugging: print('mouse loop has moved:',loop_mouse_has_moved)
-                
+                if loop_mouse_has_moved:
+                    # is the click (pixels) outside every transport button (fraction of figure)?
+                    loop_mouse_outside_box = True
+                    for tmp_funcname in mode_name_lst:
+                        if ((mouse_info['x']>(func_but_extent[tmp_funcname][0]*(fig.get_window_extent().x1))) & \
+                            (mouse_info['x']<(func_but_extent[tmp_funcname][1]*(fig.get_window_extent().x1))) & \
+                            (mouse_info['y']>(func_but_extent[tmp_funcname][2]*(fig.get_window_extent().y1))) & \
+                            (mouse_info['y']<(func_but_extent[tmp_funcname][3]*(fig.get_window_extent().y1)))):
+                            loop_mouse_outside_box = False
 
-                if loop_mouse_outside_box == False:
-                    if verbose_debugging: print('Clicked Loop, so setting mouse_loop check 1:', mouse_loop)
                     mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
                     mouse_loop_n = mouse_info['n']
-                    mode = 'Loop'
-                #else:
-                #    pdb.set_trace()
+                    loop_strip_click = (loop_mouse_outside_box == False)
+
+                if verbose_debugging: print('mouse outside transport boxes:',loop_mouse_outside_box)
+                if verbose_debugging: print('mouse loop is finite:',loop_mouse_finite,mouse_loop)
+                if verbose_debugging: print('mouse loop has moved:',loop_mouse_has_moved)
 
 
             # True when the click that ends Loop mode should also be actioned as a normal click
@@ -3790,24 +3808,14 @@ def nemo_slice_zlev(config = 'amm7',
 
             if mode == 'Loop':
 
-                '''
-                if mouse_in_Click:
-                    mode = 'Click'
-                    but_name = 'Click'
-                    func_but_text_han['Click'].set_color('gold')
-                    func_but_text_han['Loop'].set_color('k')
-                    #if other botton pressed:
-                    # If button press is outside the loop box & 
-                    # it is not infinite
-                    # & and it has moved
-                '''
                 if loop_mouse_outside_box & loop_mouse_finite & loop_mouse_has_moved:
                     mode = 'Click'
-                    but_name = 'Click'
-                    func_but_text_han['Click'].set_color('gold')
-                    func_but_text_han['Loop'].set_color('k') 
+                    mouse_loop = np.array([np.inf, np.inf])
+                    mouse_loop_n = -1
+                    for tmp_funcname in mode_name_lst: func_but_text_han[tmp_funcname].set_color('k')
+                    func_but_text_han['Time: stop'].set_color('gold')
                     exit_click = True
-                    if verbose_debugging: print('Mouse clicked to moving to click - mouse_loop:', mouse_loop)
+                    if verbose_debugging: print('Mouse clicked outside transport buttons, so stopping Loop')
             if mode == 'Click':
                 #if verbose_debugging: print('mode Click, check justplot:',justplot, datetime.now())
                 if justplot == False:
@@ -3829,6 +3837,10 @@ def nemo_slice_zlev(config = 'amm7',
                     if not exit_click: del(buttonpress)
                     #pdb.set_trace()
                     #mouse_info = {'button':event.button,'x':event.x, 'y':event.y, 'xdata':event.xdata, 'ydata':event.ydata}
+            # a new click on a transport button while playing is actioned like a normal click
+            if loop_strip_click:
+                tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
+
             # if tmp_press is empty (button press detected from another window, persist previous location. 
             #    Previously a empty array led to a continue, which led to the bug where additional colorbar were added
             if len(tmp_press) == 0:
@@ -4064,11 +4076,12 @@ def nemo_slice_zlev(config = 'amm7',
    
             
             if mode == 'Loop':
-                ti+=1
-                if ti == ntime: 
+                # step in the play direction, wrapping at either end
+                ti += loop_dir
+                if ti >= ntime: 
                     ti = 0
-                    #mode = 'Click'
-                    #pdb.set_trace()
+                elif ti < 0:
+                    ti = ntime - 1
                     
 
                     
@@ -6359,20 +6372,27 @@ def nemo_slice_zlev(config = 'amm7',
                             save_figure_funct()
 
                         elif but_name in mode_name_lst:
-                            ###cp# Switching between Click and Loop resets stale views and refreshes the selected mode's panels.
-                            # Record the click position only when entering Loop. While looping this branch is
-                            # re-run every frame with the stale Loop press, and overwriting mouse_loop there
-                            # would swallow an exit click that arrived mid-frame.
-                            if (but_name == 'Loop') & (mode != 'Loop'):
-                                mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
-                                mouse_loop_n = mouse_info['n']
-                            elif but_name == 'Click':
+                            ###cp# Time transport: play forwards/backwards (Loop), or stop / jump to first / last (Click).
+                            if but_name in ['Time: fwd','Time: back']:
+                                # record the click number when starting to play, so a later click can be detected. 
+                                # While playing this branch is re-run every frame with the stale press, 
+                                # so don't overwrite it then (it would swallow a click arriving mid-frame).
+                                if mode != 'Loop':
+                                    mouse_loop = np.array([mouse_info['x'],mouse_info['y']])
+                                    mouse_loop_n = mouse_info['n']
+                                loop_dir = 1 if but_name == 'Time: fwd' else -1
+                                mode = 'Loop'
+                            else:
                                 mouse_loop = np.array([np.inf, np.inf])
                                 mouse_loop_n = -1
-                            mode = but_name
-                            func_but_text_han['Click'].set_color('k')
-                            func_but_text_han['Loop'].set_color('k')
-                            func_but_text_han[mode].set_color('gold')
+                                mode = 'Click'
+                                if but_name == 'Time: first': ti = 0
+                                if but_name == 'Time: last': ti = ntime - 1
+                            for tmp_funcname in mode_name_lst: func_but_text_han[tmp_funcname].set_color('k')
+                            if mode == 'Loop':
+                                func_but_text_han[but_name].set_color('gold')
+                            else:
+                                func_but_text_han['Time: stop'].set_color('gold')
                             reload_map = True
                             reload_ew = True
                             reload_ns = True

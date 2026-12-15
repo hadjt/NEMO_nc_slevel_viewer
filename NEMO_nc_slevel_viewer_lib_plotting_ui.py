@@ -1043,12 +1043,13 @@ def get_help_text(help_type,help_but):
             help_text = help_text + 'Right clicking gives a window where you can select which MLD variable within the file you would like to plot.'
             help_text = help_text + ''
             help_text = help_text + ''
-        elif help_but in ['Click','Loop']:
-            help_text = help_text + 'Changes the mode, between Click and Loop, with the current mode highlighted in yellow. '
-            help_text = help_text + 'Click mode is the normal mode where the program is waiting for the user to click on a '
-            help_text = help_text + 'button or an axis. Loop automatically cycles through the times until Click mode is reactivated.\n\n'
-            help_text = help_text + 'To reactivated click mode, point the button in the click button and wait for the view to stop cycling '
-            help_text = help_text + 'before clicking Click. '
+        elif help_but in ['Time: first','Time: back','Time: stop','Time: fwd','Time: last']:
+            help_text = help_text + 'Time controls (like ncview): |< jumps to the first time, < plays backwards, ■ stops, > plays forwards '
+            help_text = help_text + 'and >| jumps to the last time. The active mode is highlighted in yellow. '
+            help_text = help_text + 'When stopped, the program waits for the user to click on a button or an axis. '
+            help_text = help_text + 'When playing, the times cycle automatically (wrapping at either end) until stopped.\n\n'
+            help_text = help_text + 'To stop, click ■, or click anywhere else (that click is then actioned as normal). '
+            help_text = help_text + 'Clicking one of the time buttons while playing changes direction, stops or jumps. '
         elif help_but.split(' ')[0] == 'Dataset':
             help_text = help_text + 'Change between Datasets.'
         elif help_but.split('-')[0] == 'Dat':
@@ -1299,12 +1300,13 @@ def load_nemo_slice_zlev_helptext():
     ==================
     You can load two data sets using --fname_lst_2nd, and then switch between the dataset, and show there differnce with the "Dataset 1", "Dataset 2", "Dat1-Dat2", "Dat2-Dat1" buttons.
 
-    Loop and Click Modes
+    Time controls: Play and Stop
     ==================
-    The default mode is "Click", to use the mouse to click the buttons, and figures... in this mode, the program awaits a mouse click to continue. 
-    The other mode is "Loop", where the timeslices are looped throught. This mode does not await a mouse click to continue, 
-    and so clickng on the other buttons will not exit this mode. Instead, we track the mouse location, and see when you point to the "Click" button, and wait.
-    The next iteration will allow you to click on "Click" to continue. 
+    The buttons at the bottom left (|<  <  ■  >  >|) work like ncview: first time, play backwards, stop, play forwards, last time.
+    When stopped (the default), the program awaits a mouse click to continue. 
+    When playing, the timeslices are cycled through, wrapping at either end. The program does not await a mouse click to continue, 
+    so clicking on any other button or axis stops the playing, and that click is then actioned as normal. 
+    Clicking a time button while playing changes direction, stops, or jumps to the first/last time. 
     
     Zooming
     =======
