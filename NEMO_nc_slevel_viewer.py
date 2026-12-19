@@ -142,7 +142,7 @@ def nemo_slice_zlev(config = 'amm7',
     init_timer.append((datetime.now(),'Starting Program'))
 
     ###cp# Default screen size
-        
+    #pdb.set_trace()
     figheight = 7
     figwidth = 15.3
     
@@ -1488,11 +1488,6 @@ def nemo_slice_zlev(config = 'amm7',
     #pdb.set_trace()
     ###cp# Save the latest mouse event for the main loop, which also needs button and pixel coordinates.
     def onclick(event):
-        '''
-        print('%s click: button=%d, x=%d, y=%d, xdata=%f, ydata=%f' %
-        ('double' if event.dblclick else 'single', event.button,
-        event.x, event.y, event.xdata, event.ydata))
-        '''
 
         global mouse_info, mouse_click_n
         mouse_click_n += 1
@@ -1540,7 +1535,6 @@ def nemo_slice_zlev(config = 'amm7',
         for ai,tmpax in enumerate(ax): # ai = 0; tmpax = ax[ai]
             tmppos =  tmpax.get_position()
             # was click within extent
-            #pdb.set_trace()
             if (clii >= tmppos.x0) & (clii <= tmppos.x1) & (cljj >= tmppos.y0) & (cljj <= tmppos.y1):
                 sel_ax = ai
 
@@ -1566,14 +1560,9 @@ def nemo_slice_zlev(config = 'amm7',
 
                     if (sel_ii<0)|(sel_jj<0):
                         pdb.set_trace()
-                    #domsize[th_d_ind]. domsize[1]
                     if (sel_ii>=domsize[1][1]):
-                        #print('ii too big')
-                        #pdb.set_trace()
                         sel_ii=domsize[1][1]-1
                     if (sel_jj>=domsize[1][0]):
-                        #print('jj too big')
-                        #pdb.set_trace()
                         sel_jj=domsize[1][0]-1
                     if (sel_jj<0):sel_jj=0
                     if (sel_ii<0):sel_ii=0
@@ -1585,7 +1574,6 @@ def nemo_slice_zlev(config = 'amm7',
                     loni= xlocval
                     sel_ii = (np.abs(ew_line_x - loni)).argmin()
 
-                    #sel_zz = int( (1-normyloc)*clylim.ptp() + clylim.min() )
                     sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
                     
                     
@@ -1617,16 +1605,12 @@ def nemo_slice_zlev(config = 'amm7',
                     pdb.set_trace()
 
 
-        # print('indices_from_ginput:',clii,cljj,sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval)
-        # return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz
         return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval
 
 
 
     ###cp# Save the current view and a command-line recipe, temporarily hiding interactive controls.
     def save_figure_funct():
-
-
 
 
         figdpi = 90
@@ -1638,9 +1622,6 @@ def nemo_slice_zlev(config = 'amm7',
         if secdataset_proc in Dataset_lst:
             secdataset_proc_figname = '%s'%(secdataset_proc.replace('Dataset ','Datset_'))
         else:
-            #tmpdatasetnum_1 = secdataset_proc[3]
-            #tmpdatasetnum_2 = secdataset_proc[8]
-            #tmpdataset_oper = secdataset_proc[4]
             tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
 
             #if tmpdataset_oper == '-':
@@ -1648,18 +1629,13 @@ def nemo_slice_zlev(config = 'amm7',
             if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']:
                 secdataset_proc_figname = 'Diff_%s%s%s'%(tmpdatasetnum_1,tmpdataset_oper,tmpdatasetnum_2)
         
-        #print(do_grad)
-        #pdb.set_trace()
         if resample_freq is None:
-        #    fig_out_name = '%s/output_%s_%s_th%02i_fth%02i_i%04i_j%04i_t%03i_z%03i%s_g%1i_%s'%(      fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,secdataset_proc_figname)
             fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1i_%s'%(      fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,secdataset_proc_figname)
         else:
-        #    fig_out_name = '%s/output_%s_%s_th%02i_fth%02i_i%04i_j%04i_t%03i_z%03i%s_g%1i_res%s_%s'%(fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,resample_freq,secdataset_proc_figname)
             fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1ir%s_%s'%(fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,resample_freq,secdataset_proc_figname)
         
 
         for tmp_datstr in Dataset_lst:
-            #if dataset_lab_d[tmp_datstr] is not None: 
             fig_out_name = fig_out_name + '_d%s_%s'%(tmp_datstr[-1],dataset_lab_d[tmp_datstr])
         
 
@@ -1672,17 +1648,6 @@ def nemo_slice_zlev(config = 'amm7',
             if secdataset_proc in Dataset_lst:
                 fig_tit_str_lab = '%s'%dataset_lab_d[secdataset_proc]
             else:
-                """
-                tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                tmpdataset_oper = secdataset_proc[4]
-                tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                tmpdataset_oper = secdataset_proc[4]
-                """
-                #tmpdataset_1 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][0]
-                #tmpdataset_2 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][1]
-                #tmpdataset_oper = dataset_diff_oper_dict['oper_lst'][dataset_diff_oper_dict[secdataset_proc][2]]
                 tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
 
                 if tmpdataset_oper == '-':
@@ -1692,8 +1657,6 @@ def nemo_slice_zlev(config = 'amm7',
                 elif tmpdataset_oper == '%':
                     fig_tit_str_lab = '%s percent diff %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
         
-        
-        #fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=14)
         
 
         fig.suptitle( fig_tit_str_lab, fontsize=14)
@@ -1708,7 +1671,6 @@ def nemo_slice_zlev(config = 'amm7',
         if fig_fname_lab is not None:
             fig_out_name = '%s_%s'%(fig_out_name,fig_fname_lab)
 
-        #pdb.set_trace()
 
         for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(False)
         for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(False)
@@ -1738,24 +1700,14 @@ def nemo_slice_zlev(config = 'amm7',
                 bbox_cutout_pos_inches_map_only = [[fig.get_figwidth()*(but_x1+0.01), fig.get_figheight()*(0.066)],[fig.get_figwidth()*(map_only_x1),fig.get_figheight()*((fig.axes[0].get_position().y1+1)/2)]]
                 bbox_inches_map_only =  matplotlib.transforms.Bbox(bbox_cutout_pos_inches_map_only)
                 
-                #if verbose_debugging: print('Save Figure: bbox_cutout_pos_',bbox_cutout_pos, datetime.now())
                 fig.savefig(fig_out_name+ '_map_only.png',bbox_inches = bbox_inches_map_only, dpi = figdpi)
           
-
         else:
             fig.savefig(fig_out_name+ '.png', dpi = figdpi)
 
 
         for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(True)
         for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(True)
-
-
-        #print('')
-        #print(fig_out_name + '.png')
-        #print('')
-
-
-
 
 
         fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=figsuptitfontsize)
@@ -1808,18 +1760,8 @@ def nemo_slice_zlev(config = 'amm7',
             del(tmp_datstr)
             del(tmpgrss)
 
-            #if xlim is not None:arg_output_text = arg_output_text + ' --xlim %f %f'%tuple(xlim)
-            #if ylim is not None:arg_output_text = arg_output_text + ' --ylim %f %f'%tuple(ylim)
-            #if load_second_files:
-                #if configd[2] is not None: 
-                #arg_output_text = arg_output_text + ' --config 2 %s'%configd[2]
-                #arg_output_text = arg_output_text + ' --thin_2nd %i'%thd[2]['dx']
-                #arg_output_text = arg_output_text + ' --secdataset_proc "%s"'%secdataset_proc
-                #arg_output_text = arg_output_text + ' --file 2 T "$flist2"'
-            #    arg_output_text = arg_output_text + ' --clim_pair %s'%clim_pair
-
             arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
-            #arg_output_text = arg_output_text + " --justplot_date_ind '%s'"%time_datetime[ti].strftime(date_fmt)
+            
             arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
             arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
             arg_output_text = arg_output_text + ' --justplot True'       
@@ -1827,7 +1769,7 @@ def nemo_slice_zlev(config = 'amm7',
 
       
             for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
-                #arg_output_text = arg_output_text + ' --config %i %s'%(tmp_datstr_ii+1,configd[tmp_datstr_ii+1])
+                
                 for tmpthfss in ['x0','x1','y0','y1', 'pxy','f0','f1','df']:
                     tmpthout = thd[tmp_datstr_ii+1][tmpthfss]
                     if tmpthout is None: tmpthout = 'None'
@@ -1869,7 +1811,7 @@ def nemo_slice_zlev(config = 'amm7',
 
 
             arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
-            #arg_output_text = arg_output_text + " --justplot_date_ind '%s'"%time_datetime[ti].strftime(date_fmt)
+            
             arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
             arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
             arg_output_text = arg_output_text + ' --justplot True' 
@@ -1920,7 +1862,7 @@ def nemo_slice_zlev(config = 'amm7',
         zz = just_plt_vals[just_plt_cnt][3]
 
 
-
+    # create 1d surface interpolation weights dictionary for each dataset
     interp1d_ZwgtT = {}
     interp1d_ZwgtT['Dataset 1'] = {}
     if z_meth_default == 'z_slice':
@@ -1945,8 +1887,6 @@ def nemo_slice_zlev(config = 'amm7',
 
 
     if verbose_debugging: print('Start While Loop', datetime.now())
-    #if verbose_debugging: print('')
-    #if verbose_debugging: print('')
     if verbose_debugging: print('')
 
     # initialise button press location
@@ -1973,35 +1913,14 @@ def nemo_slice_zlev(config = 'amm7',
 
     secondary_fig = None
 
-    # if using_set_arrayle
-    # paxmap = ax[0].pcolormesh(lon_d[1],lat_d[1],lat_d[1].copy()*np.ma.masked)
-    # if using_set_array
-
-
-
-    '''
-    xsect_lon_pnt_mat = np.array([  1.9920506 , -10.84018352, -12.52309947,  -6.00180017,-10.62981903, -12.10237049,  -8.3158096 ,  -0.74268782,0.51949914,  3.25423756,   6.62006946,   9.14444338,10.82735933,  11.8791818 ,  18.19011662,  20.71449054,22.81813548,  23.86995795,  24.34327806])
-    xsect_lat_pnt_mat = np.array([37.6918753 , 33.74911012, 42.25069754, 47.42557683, 50.1362279 ,54.44862731, 60.36277508, 61.10204355, 56.4200099 , 53.95578166,57.28248978, 58.14496967, 55.43431861, 56.05037566, 56.91285555,60.11635226, 64.79838591, 65.7840772 , 47.98002819])
-    loni,latj = xsect_lon_pnt_mat,xsect_lat_pnt_mat
-    xsect_jj_pnt_mat, xsect_ii_pnt_mat, xsect_valid_pnt_mat = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,loni,latj, XYPOS_ind_extended_NN = True, verbose = True)
-
-    
-    plt.plot(xsect_ii_pnt_mat,xsect_jj_pnt_mat, lw = 0.25)
-    plt.plot(xsect_ii_pnt_mat,np.ma.array(xsect_jj_pnt_mat, mask = xsect_valid_pnt_mat == False), lw = 2.25)
-    plt.show()
-    
-    pdb.set_trace()
-    '''
     
 
     ###cp# Each iteration redraws the current selection, waits for input (or advances Loop mode), then invalidates plots.
     while ii is not None:
-        # try, exit on error
         if do_timer: timer_lst.append(('Start loop',datetime.now()))
         
         if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
 
-        #try:
         if True: 
             # extract plotting data (when needed), and subtract off difference files if necessary.
 
@@ -2012,12 +1931,9 @@ def nemo_slice_zlev(config = 'amm7',
             ###cp# Map the primary-grid selection and cross-sections onto each secondary grid when needed.
             iijj_ind = {}
             for tmp_datstr in Dataset_lst:
-                th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-                #iijj_ind[tmp_datstr] = None
-                #if configd[th_d_ind] is not None:
+                th_d_ind = int(tmp_datstr[8:])
+                
                 if configd[th_d_ind] !=  configd[1]:
-                    
-
 
                     iijj_ind[tmp_datstr] = {}
                     
@@ -2031,9 +1947,6 @@ def nemo_slice_zlev(config = 'amm7',
                     iijj_ind[tmp_datstr]['ns_bl_jj'],iijj_ind[tmp_datstr]['ns_bl_ii'] = regrid_params[tmp_datstr][0][:,:,ii],regrid_params[tmp_datstr][1][:,:,ii]
                     iijj_ind[tmp_datstr]['ns_wgt'] = regrid_params[tmp_datstr][2][:,:,ii]
 
-                        
-                
-
             if verbose_debugging: print('Reload data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now())
             if verbose_debugging: print('Reload map, ew, ns, hov, ts',reload_map,reload_ew,reload_ns,reload_hov,reload_ts, datetime.now())
             prevtime = datetime.now()
@@ -2041,30 +1954,23 @@ def nemo_slice_zlev(config = 'amm7',
             
 
             #to allow the time conversion between file sets with different times
-            #if var == 'hs': pdb.set_trace()
+            
             ###cp# Preserve the selected date while switching to the active variable's own time coordinate.
             tmp_current_time = time_datetime[ti]
             #cur_time_datetime_dict = {}
-            #pdb.set_trace()
-            #for tmp_datstr in Dataset_lst:cur_time_datetime_dict[tmp_datstr] =  time_d[tmp_datstr][var_grid[tmp_datstr][var]]['datetime']
-            #pdb.set_trace()
+            
             time_datetime = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]['datetime']
-            #time_datetime = cur_time_datetime_dict['Dataset 1']
+            
 
             time_datetime_since_1970 = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]['datetime_since_1970']
 
-            #print(tmp_current_time,time_datetime[0],time_datetime[-1],ti)
+
             if nctime_calendar_type in ['360_day','360']:
                 #pdb.set_trace()
                 ti = np.array([np.abs(ss *360*86400) for ss in (time_datetime - tmp_current_time)]).argmin()
             else:
                 ti = np.array([np.abs(ss.total_seconds()) for ss in (time_datetime - tmp_current_time)]).argmin()
-            #try:
-            #    ti = np.array([np.abs(ss.total_seconds()) for ss in (time_datetime - tmp_current_time)]).argmin()
-            #except:
-            #    pdb.set_trace()
-            #print(tmp_current_time,time_datetime[0],time_datetime[-1],ti)
-            #print('\n\n\n\n\n')
+                
             ntime = len(time_datetime)
             
             if do_timer: timer_lst.append(('Load Instance',datetime.now()))
@@ -2079,9 +1985,7 @@ def nemo_slice_zlev(config = 'amm7',
 
             ###cp# Reuse loaded arrays unless their identifying variable, time, or lead-time key has changed.
             if preload_data:
-                #print('reload_data_instances:',var,preload_data_var,(data_inst_1 is None),(preload_data_ti != ti),(preload_data_var != var))
-                #print('- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ')
-                #pdb.set_trace()
+                
                 # if data_inst_1 is None (i.e. first loop), or
                 #       if the time has changed, or
                 #       if the variable has changed
@@ -2090,8 +1994,6 @@ def nemo_slice_zlev(config = 'amm7',
                     data_inst = None
 
                     if do_memory & do_timer: timer_lst.append(('Deleted data_inst',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
-                    #pdb.set_trace()
-                    #data_inst,psreload_data_ti,preload_data_var,preload_data_ldi= reload_data_instances(var,thd,ldi,ti,var_d,var_grid['Dataset 1'], xarr_dict, grid_dict,var_dim,Dataset_lst,load_second_files)
                     
                     data_inst,preload_data_ti,preload_data_var,preload_data_ldi= reload_data_instances_time(var,thd,ldi,ti,
                         time_datetime_since_1970[ti],time_d,var_d,var_grid, lon_d, lat_d, xarr_dict, grid_dict,var_dim,Dataset_lst,load_second_files,
@@ -2101,8 +2003,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                     # For T Diff
                     if do_Tdiff:
-                        #data_inst_Tm1['Dataset 1'],data_inst_Tm1['Dataset 2'] = None,None
-                        #for tmp_datstr in Dataset_lst:data_inst_Tm1[tmp_datstr] = None
+                        
                         data_inst_Tm1 = None
                         data_inst_Tm1 = {}
                         ts_dat_dict_Tm1 = {}
@@ -2147,7 +2048,6 @@ def nemo_slice_zlev(config = 'amm7',
                         reload_MLD = False
                         if do_memory & do_timer: timer_lst.append(('Reloaded data_inst_mld',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
                     
-            #pdb.set_trace()
             ###################################################################################################
             ### Status of buttons
             ###################################################################################################
@@ -2165,8 +2065,6 @@ def nemo_slice_zlev(config = 'amm7',
                     func_but_text_han['TideHarm'].set_color('k')
                 else:
                     func_but_text_han['TideHarm'].set_color('0.5')
-
-
 
             ###################################################################################################
 
@@ -2188,11 +2086,8 @@ def nemo_slice_zlev(config = 'amm7',
                         hov_dat_dict['y'] = np.ma.zeros((nz,time_datetime.size))
 
                 else:
-                    #pdb.set_trace()
                     hov_dat_dict['x'] = time_datetime
                     hov_dat_dict['y'] =  grid_dict['Dataset 1']['gdept'][:,jj,ii]
-                    #hov_dat_dict['Dataset 1'] = np.ma.zeros((hov_dat_dict['y'].shape+hov_dat_dict['x'].shape))*np.ma.masked
-                    #hov_dat_dict['Dataset 2'] = np.ma.zeros((hov_dat_dict['y'].shape+hov_dat_dict['x'].shape))*np.ma.masked
                     for tmp_datstr in Dataset_lst:hov_dat_dict[tmp_datstr] = np.ma.zeros((hov_dat_dict['y'].shape+hov_dat_dict['x'].shape))*np.ma.masked
                 reload_hov = False
                 
@@ -2210,8 +2105,6 @@ def nemo_slice_zlev(config = 'amm7',
                                                            load_second_files,do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d, EOS_d=EOS_d,do_match_time=do_match_time)
                 else:
                     ts_dat_dict['x'] = time_datetime
-                    #ts_dat_dict['Dataset 1'] = np.ma.ones(ntime)*np.ma.masked
-                    #ts_dat_dict['Dataset 2'] = np.ma.ones(ntime)*np.ma.masked
                     ts_dat_dict['Sec Grid'] = {}
                     for tmp_datstr in Dataset_lst:
                         ts_dat_dict[tmp_datstr] = np.ma.ones(ntime)*np.ma.masked
@@ -2227,8 +2120,6 @@ def nemo_slice_zlev(config = 'amm7',
             ###################################################################################################
 
 
-
-
             ###cp# Time-difference mode subtracts the previous sample and restores cached data when toggled off.
             if do_Tdiff:
                 if ti == 0:
@@ -2242,13 +2133,8 @@ def nemo_slice_zlev(config = 'amm7',
                             (data_inst_Tm1,preload_data_ti_Tm1,preload_data_var_Tm1,preload_data_ldi_Tm1) = reload_data_instances_time(var,thd,ldi,ti-1,  
                                 time_datetime_since_1970[ti-1],time_d,var_d,var_grid, lon_d, lat_d, xarr_dict, grid_dict,var_dim,Dataset_lst,load_second_files,
                                 do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d, EOS_d=EOS_d,do_match_time=do_match_time, tide_harm_d = tide_harm_d)
-                            # for tmp_datstr in Dataset_lst:  (data_inst[tmp_datstr] == data_inst_Tm1[tmp_datstr]).all()
                             if do_memory & do_timer: timer_lst.append(('Reloaded data_inst_Tm1',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
-                        #print('   Time_Diff_cnt_hovtime =',Time_Diff_cnt_hovtime)
-                        #print('   preload_data_ii_Tm1',preload_data_ii_Tm1,ii,preload_data_jj_Tm1,jj,preload_data_zz_Tm1,zz)
                         if (hov_dat_dict_Tm1['Dataset 1'] is None)|(preload_data_ii_Tm1!=ii)|(preload_data_jj_Tm1!=jj)|(preload_data_zz_Tm1!=zz)|(preload_data_ti_Tm1 != (ti-1))|(preload_data_var_Tm1 != var)|(preload_data_ldi_Tm1 != ldi):
-                            #print('   recalc Hov Diff')
-                            
                             # can't just copy the dictionary, as the contents are still pointers
                             if hov_time:
                                 ts_dat_dict_Tm1 = {}
@@ -2257,13 +2143,10 @@ def nemo_slice_zlev(config = 'amm7',
                                 for tmp_datstr in Dataset_lst:ts_dat_dict_Tm1['Sec Grid'] = {}
                                 for tmp_datstr in Dataset_lst:ts_dat_dict_Tm1['Sec Grid'][tmp_datstr] = {}
                                 for tmp_datstr in Dataset_lst:ts_dat_dict_Tm1['Sec Grid'][tmp_datstr]['data'] = ts_dat_dict['Sec Grid'][tmp_datstr]['data'].copy()
-                                #for tmp_datstr in Dataset_lst:id(ts_dat_dict_Tm1['Sec Grid'][tmp_datstr]['data']) ,id( ts_dat_dict['Sec Grid'][tmp_datstr]['data'])
-
+                                
 
                                 for ss in hov_dat_dict.keys():hov_dat_dict_Tm1[ss] = hov_dat_dict[ss].copy()
-                                #pdb.set_trace()
-                                #ts_dat_dict['Sec Grid'][tmp_datstr]['data']
-
+                                
                                 for tmp_datstr in Dataset_lst:
                                     hov_dat_dict_Tm1[tmp_datstr][:,1:] = hov_dat_dict[tmp_datstr][:,:-1].copy()
                                     ts_dat_dict_Tm1[tmp_datstr][1:] = ts_dat_dict[tmp_datstr][:-1].copy()
@@ -2287,16 +2170,15 @@ def nemo_slice_zlev(config = 'amm7',
                         if Time_Diff_cnt_hovtime == 0:
                             if hov_time:
                                 for tmp_datstr in Dataset_lst:
-                                    #print('   subtract hovtime_Tm1')
                                     hov_dat_dict[tmp_datstr] = hov_dat_dict[tmp_datstr] - hov_dat_dict_Tm1[tmp_datstr]
                                     ts_dat_dict[tmp_datstr] = ts_dat_dict[tmp_datstr] - ts_dat_dict_Tm1[tmp_datstr]
                                     ts_dat_dict['Sec Grid'][tmp_datstr]['data'] = ts_dat_dict['Sec Grid'][tmp_datstr]['data'] - ts_dat_dict_Tm1['Sec Grid'][tmp_datstr]['data']
 
                                 Time_Diff_cnt_hovtime -= 1
                         func_but_text_han['Clim: sym'].set_color('r')
-                        #curr_cmap = scnd_cmap
+                        
                         clim_sym_but = 1
-                        #clim_sym_but_norm_val = clim_sym
+                        
                         clim_sym = True
 
                         reload_map = True
@@ -2336,10 +2218,8 @@ def nemo_slice_zlev(config = 'amm7',
                                 ts_dat_dict_Tm1[tmp_datstr] = None
 
                 if do_memory & do_timer: timer_lst.append(('Applied T_diff',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
+
                     
-                            
-
-
             ###cp# Apply ocean masks before extracting any map, section, or profile slices.
             for tmp_datstr in  Dataset_lst:
                 if do_mask_dict[tmp_datstr]:
@@ -2348,15 +2228,13 @@ def nemo_slice_zlev(config = 'amm7',
                     elif var_dim[var] == 4:                        
                         data_inst[tmp_datstr] = np.ma.array(data_inst[tmp_datstr], mask = (grid_dict[tmp_datstr]['tmask'] == False))
 
-
-            #pdb.set_trace()
             ###################################################################################################
             ### Slice data for plotting 
             ###################################################################################################
 
             if do_timer: timer_lst.append(('Slice data',datetime.now()))
             if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
-            #pdb.set_trace()
+            
             ###cp# Extract the selected vertical method and level into map-ready fields when the map is stale.
             if reload_map:
 
@@ -2377,21 +2255,13 @@ def nemo_slice_zlev(config = 'amm7',
                     
                     for tmp_datstr in  Dataset_lst:
 
-                        ''' if Sec_regrid & (secdataset_proc in Dataset_lst):
-                                th_d_ind = int(secdataset_proc[8:])
-                                pax.append(ax[0].pcolormesh(lon_d[th_d_ind][::pdy,::pdx],lat_d[th_d_ind][::pdy,::pdx],map_dat[::pdy,::pdx],cmap = curr_cmap,norm = climnorm, rasterized = True))
-                            else:
-                                pax.append(ax[0].pcolormesh(map_dat_dict['x'][::pdy,::pdx],map_dat_dict['y'][::pdy,::pdx],map_dat[::pdy,::pdx],cmap = curr_cmap,norm = climnorm, rasterized = True))
-                            if var_dim[var] == 4:
-                        '''
-                        #pdb.set_trace()
                         map_dat_dict[tmp_datstr] = field_gradient_2d(map_dat_dict[tmp_datstr], thd[1]['dx']*grid_dict['Dataset 1']['e1t'],thd[1]['dx']*grid_dict['Dataset 1']['e2t'], do_mask = do_mask_dict['Dataset 1'], curr_griddict = grid_dict[tmp_datstr],
                                                                        meth_2d=grad_2d_meth,meth=grad_meth, abs_pre = grad_abs_pre, abs_post = grad_abs_post, regrid_xy = grad_regrid_xy,dx_d_dx = grad_dx_d_dx) # scale up widths between grid boxes
                         
                         # if Sec_regrid is true, do gradient on _Sec_regrid in well, not instead, as needed for clim calcs
                         if Sec_regrid & (tmp_datstr!= 'Dataset 1'):
                             th_d_ind = int(tmp_datstr[8:])
-                            #pdb.set_trace()
+                            
                             map_dat_dict[tmp_datstr + '_Sec_regrid'] = field_gradient_2d(map_dat_dict[tmp_datstr + '_Sec_regrid'], thd[th_d_ind]['dx']*grid_dict[tmp_datstr]['e1t'],thd[th_d_ind]['dx']*grid_dict[tmp_datstr]['e2t'], do_mask = do_mask_dict[tmp_datstr], curr_griddict = grid_dict[tmp_datstr],
                                                                                            meth_2d=grad_2d_meth,meth=grad_meth, abs_pre = grad_abs_pre, abs_post = grad_abs_post, regrid_xy = grad_regrid_xy,dx_d_dx = grad_dx_d_dx) # scale up widths between grid boxes
 
@@ -2400,8 +2270,6 @@ def nemo_slice_zlev(config = 'amm7',
 
             if verbose_debugging: print('Reloaded map data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now(),'; dt = %s'%(datetime.now()-prevtime))
             prevtime = datetime.now()
-
-
 
             ###cp# Load current vectors on demand, independently of scalar-field redraws.
             if reload_UV_map:
@@ -2417,7 +2285,6 @@ def nemo_slice_zlev(config = 'amm7',
                     if do_memory & do_timer: timer_lst.append(('Reloaded map_dat_dict_U&V',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
                     
 
-
             if verbose_debugging: print('Reloaded vis current map data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now(),'; dt = %s'%(datetime.now()-prevtime))
             prevtime = datetime.now()
 
@@ -2427,11 +2294,9 @@ def nemo_slice_zlev(config = 'amm7',
 
                 if reload_ns:
                     mld_ns_slice_dict = None
-                    #mld_ns_slice_dict = reload_ns_data_comb(ii,jj, data_inst_mld, lon_d[1], lat_d[1], grid_dict, var_dim[MLD_var],regrid_meth, iijj_ind,Dataset_lst,configd)
                     mld_ns_slice_dict = reload_ns_data_comb(ii,jj, data_inst_mld, lon_d, lat_d, grid_dict, var_dim[MLD_var],regrid_meth, iijj_ind,Dataset_lst,configd)
                 if reload_ew:
                     mld_ew_slice_dict = None
-                    #mld_ew_slice_dict = reload_ew_data_comb(ii,jj, data_inst_mld, lon_d[1], lat_d[1], grid_dict, var_dim[MLD_var],regrid_meth, iijj_ind,Dataset_lst,configd)
                     mld_ew_slice_dict = reload_ew_data_comb(ii,jj, data_inst_mld, lon_d, lat_d, grid_dict, var_dim[MLD_var],regrid_meth, iijj_ind,Dataset_lst,configd)
  
                 if do_memory & do_timer: timer_lst.append(('Reloaded MLD ns&ew slices',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
@@ -2480,22 +2345,18 @@ def nemo_slice_zlev(config = 'amm7',
                                                           Sec_regrid_slice = Sec_regrid_slice)
                 else:
 
-                    #ns_slice_dict = reload_ns_data_comb(ii,jj, data_inst, lon_d[1], lat_d[1], grid_dict, var_dim[var],regrid_meth, iijj_ind,Dataset_lst,configd)
                     ns_slice_dict = reload_ns_data_comb(ii,jj, data_inst, lon_d, lat_d, grid_dict, var_dim[var],regrid_meth, iijj_ind,Dataset_lst,configd)
- 
-                  
+                   
                 reload_ns = False
                 
                 if do_memory & do_timer: timer_lst.append(('Reloaded reload_ns_data_comb',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
-            
-
-
+           
             if verbose_debugging: print('Reloaded  ns data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now(),'; dt = %s'%(datetime.now()-prevtime))
             prevtime = datetime.now()
 
             ###cp# Profiles use the current grid point and can apply the same vertical-gradient transform as Hov data.
             if profvis:
-                #pdb.set_trace()
+                
                 pf_dat_dict = reload_pf_data_comb(data_inst,var,var_dim,ii,jj,nz,grid_dict,Dataset_lst,configd,iijj_ind)
 
                 if do_grad == 2:
@@ -2503,7 +2364,6 @@ def nemo_slice_zlev(config = 'amm7',
                                                           meth=grad_meth, abs_pre = grad_abs_pre, abs_post = grad_abs_post, regrid_xy = grad_regrid_xy,dx_d_dx = grad_dx_d_dx)
 
 
-                
                 if do_memory & do_timer: timer_lst.append(('Reloaded reload_pf_data_comb',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
 
             #if Obs and reloading,  
@@ -2524,7 +2384,6 @@ def nemo_slice_zlev(config = 'amm7',
                         if (obs_ylim == np.array([0,1])).all():
                             obs_ylim = np.array([lat_d[1].min(),lat_d[1].max()])
 
-
                     Obs_dat_dict,Obs_var_lst_sub = Obs_reload_obs(var,Dataset_lst,tmp_current_time,ob_ti,Obs_dict,
                                                                   Obs_fname,Obs_JULD_datetime_dict,Obs_vis_d,Obs_varlst,
                                                                   Obs_reloadmeth,Obs_Type_load_dict,
@@ -2536,7 +2395,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                     if do_memory & do_timer: timer_lst.append(('Reloaded Obs',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
             
-            
             if verbose_debugging: print('Reloaded  ts data for ii = %s, jj = %s, zz = %s'%(ii,jj,zz), datetime.now(),'; dt = %s'%(datetime.now()-prevtime))
             prevtime = datetime.now()
 
@@ -2544,8 +2402,6 @@ def nemo_slice_zlev(config = 'amm7',
 
             if do_timer: timer_lst.append(('Data sliced',datetime.now()))
             if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
-
-
 
             
             ###################################################################################################
@@ -2575,28 +2431,6 @@ def nemo_slice_zlev(config = 'amm7',
                     curr_cmap = scnd_cmap
                     clim_sym = True
 
-                """
-                if (secdataset_proc in Dataset_lst) & (clim_sym_but == 0):#(clim_sym_but != 1):
-                    if col_scl == 0:
-                        curr_cmap = base_cmap
-                    elif col_scl == 1:
-                        curr_cmap = base_cmap_high
-                    elif col_scl == 2:
-                        curr_cmap = base_cmap_low
-                    clim_sym = False
-                else:
-                    clim_sym_but = 1
-                    func_but_text_han['Clim: sym'].set_color('r')
-                    clim_sym = True
-                    curr_cmap = scnd_cmap
-
-                    '''
-                    curr_cmap = scnd_cmap
-                    clim_sym = True
-
-                    '''
-                """
-
             ###################################################################################################
             ### Choose which dataset to use
             ###################################################################################################
@@ -2611,9 +2445,7 @@ def nemo_slice_zlev(config = 'amm7',
                 if var_dim[var] == 4:
                     hov_dat = hov_dat_dict[secdataset_proc]
                     
-                
                 if Sec_regrid_slice:
-                  #  pdb.set_trace()
                     ns_slice_dat = ns_slice_dict['Sec Grid'][secdataset_proc]['data']
                     ew_slice_dat = ew_slice_dict['Sec Grid'][secdataset_proc]['data']
                     ns_slice_x = ns_slice_dict['Sec Grid'][secdataset_proc]['x']
@@ -2633,7 +2465,6 @@ def nemo_slice_zlev(config = 'amm7',
                     map_dat_U = map_dat_dict_U[secdataset_proc]
                     map_dat_V = map_dat_dict_V[secdataset_proc]
 
-
                 if do_MLD:
                     mld_ns_slice_dat = mld_ns_slice_dict[secdataset_proc]
                     mld_ew_slice_dat = mld_ew_slice_dict[secdataset_proc]
@@ -2642,26 +2473,12 @@ def nemo_slice_zlev(config = 'amm7',
                     mld_ns_slice_y = mld_ns_slice_dict['y']
                     mld_ew_slice_y = mld_ew_slice_dict['y']
             else:
-                #tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                #tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                #tmpdataset_oper = secdataset_proc[4]
-                """
-                tmpdataset_1 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][0]
-                tmpdataset_2 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][1]
-                tmpdataset_oper = dataset_diff_oper_dict['oper_lst'][dataset_diff_oper_dict[secdataset_proc][2]]
-
-                """
                 tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
-                #pdb.set_trace()
                 if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']:
                     map_dat = dataset_comp_func(map_dat_dict[tmpdataset_1], map_dat_dict[tmpdataset_2],method = tmpdataset_oper)
                     if var_dim[var] == 4:
-                        #ns_slice_dat = ns_slice_dict[tmpdataset_1] - ns_slice_dict[tmpdataset_2]
-                        #ew_slice_dat = ew_slice_dict[tmpdataset_1] - ew_slice_dict[tmpdataset_2]
-                        #pdb.set_trace()
                         hov_dat = dataset_comp_func(hov_dat_dict[tmpdataset_1], hov_dat_dict[tmpdataset_2],method = tmpdataset_oper)
 
-                    #elif var_dim[var] == 3:
                     ns_slice_dat = dataset_comp_func(ns_slice_dict[tmpdataset_1], ns_slice_dict[tmpdataset_2],method = tmpdataset_oper)
                     ew_slice_dat = dataset_comp_func(ew_slice_dict[tmpdataset_1], ew_slice_dict[tmpdataset_2],method = tmpdataset_oper)
                     ns_slice_x = ns_slice_dict['x']
@@ -3557,6 +3374,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC, cmap = scnd_cmap))
                                     
                     # if in anomaly mode, calculate the clim and colorbars for obs data. 
+                    #pdb.set_trace
                     if (len(tmp_obs_lst)>0)& (Obs_AbsAnom == False) & (Obs_hide ==  False):
                         #try:
 
