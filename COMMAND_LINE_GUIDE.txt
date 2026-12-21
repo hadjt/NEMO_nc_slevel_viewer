@@ -175,6 +175,24 @@ dimensions (see section 5).
                     --th 1 cutx0 3000 --th 1 cutx1 3715 \
                     --th 1 cuty0 2500 --th 1 cuty1 3200
 
+        To find cut-out indices from an input file's coordinates and its
+        configured mesh, use --find_cutout:
+
+                python NEMO_nc_slevel_viewer_dev.py balmfcorig \
+                    "/data/baltic/BAL-NEMO_PHY-2026122500.nc" --find_cutout
+
+        This opt-in mode reads the first input file's longitude/latitude and
+        the configured mesh's longitude/latitude coordinates (glamt/gphit by
+        default), prints the full-grid,
+        zero-based, end-exclusive indices as a ready-to-copy --th command,
+        then exits without plotting. It only finds indices for Dataset 1.
+        The mesh coordinate arrays can be large, so this work is done only
+        when requested. For another dataset, run the lookup with that
+        dataset's file and configuration as the positional Dataset 1, then
+        apply the reported values to its dataset number in the combined run.
+        Cut-out settings are shared only by later datasets using the same
+        configuration.
+
     --trim_files True|False
         Apply the file range and thinning selected with --th. Defaults to
         True.

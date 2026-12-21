@@ -24,6 +24,7 @@ from NEMO_nc_slevel_viewer_lib_nc_io import create_lon_lat_dict,create_ncvar_lon
 from NEMO_nc_slevel_viewer_lib_nc_io import trim_file_dict,remove_extra_end_file_dict
 from NEMO_nc_slevel_viewer_lib_nc_io import connect_to_files_with_xarray,load_grid_dict
 from NEMO_nc_slevel_viewer_lib_nc_io import extract_time_from_xarr,resample_xarray
+from NEMO_nc_slevel_viewer_lib_nc_io import find_cutout_indices_from_netcdf
 
 # Data loading modules
 from NEMO_nc_slevel_viewer_lib_data_loading import add_derived_vars,add_default_nice_varname
@@ -3247,7 +3248,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 obs_OmB_clim = [-0.1,0.1]
                             del(tmp_omb_val_clim) 
 
-                        #oax_lst[0].get_clim()
                         for tmp_oax_lst in oax_lst: tmp_oax_lst.set_clim(obs_OmB_clim)   
                         
                         if obs_OmB_clim is None:
@@ -3276,11 +3276,8 @@ def nemo_slice_zlev(config = 'amm7',
                             del(tmp_obs_OmB_clim_lst) 
                             del(tmp_obs_OmB_clim_mat) 
                             del(tmp_obs_OmB_clim)         
-
-                        #cbarobsax = [fig.add_axes([0.305,0.11, 0.15,0.02])]     
+  
                         cbarobsax = [fig.add_axes([0.295,0.11, 0.15,0.02])]
-                        #cbarobsax[0].tick_params(top=True, labeltop=True, bottom=False, labelbottom=False)
-                        #pdb.set_trace()
                         cax.append(plt.colorbar(oax_lst[-1], ax = ax[0], cax = cbarobsax[0], orientation = 'horizontal'))
                         cax[-1].ax.xaxis.set_ticks_position('top')
                         cax[-1].ax.xaxis.set_label_position('top')
@@ -3288,12 +3285,8 @@ def nemo_slice_zlev(config = 'amm7',
                         del(tmp_obs_mat)
                         del(tmp_obs_llind_mat)
                         del(tmp_obs_llind_lst)
-                        #except:
-                         #   pdb.set_trace()
-                                
                     
-                    # plt selected obs marker
-                            
+                    # plt selected obs marker                            
                     if Obs_hide == False:
                         oxax_lst.append(ax[0].plot(obs_lon_sel[secdataset_proc],obs_lat_sel[secdataset_proc], 'kx', ms = 12))
                     
@@ -3327,7 +3320,6 @@ def nemo_slice_zlev(config = 'amm7',
                     vis_fix_scf = 0.8*vis_xylim_vis/(vis_pnts_vis/(vis_ev))
 
                     # given a scale factor of 4, what is the fixed length.
-                    #vis_fixed_len = 0.05
                     vis_scf = 4
                     vis_fixed_len = vis_fix_scf/vis_scf
 
@@ -3365,7 +3357,6 @@ def nemo_slice_zlev(config = 'amm7',
 
             # set current axes to hidden full screen axes for click interpretation
             plt.sca(clickax)
-            
     
             ###################################################################################################
             ### Runtime stats
@@ -3396,21 +3387,16 @@ def nemo_slice_zlev(config = 'amm7',
             
             #await click with ginput
             if verbose_debugging: print('Waiting for button press', datetime.now())
-            #if verbose_debugging: print('mode', mode,'mouse_in_Click',mouse_in_Click,datetime.now())
             
-
             ###################################################################################################
             ### if click mode, ginput
             ###################################################################################################
 
             
             if secondary_fig is not None:
-                #while plt.fignum_exists(figts.number):
-                #    time.sleep(1)
                 if secondary_fig:
                     time.sleep(5)
                     secondary_fig = False
-            #pdb.set_trace()# for ss in locals().keys(): print(ss)
             ###cp# Loop advances time automatically, but moving onto Click provides an immediate stop.
 
             # Loop (playing) mode click handling.
@@ -6193,6 +6179,28 @@ def main():
        
         # print out thd
         for dsi in range(1,nDataset+1): print(thd[dsi])
+
+        if args.find_cutout:
+            data_files = fname_dict['Dataset 1'].get(gr_1st, [])
+            if not data_files:
+                parser.error('No Dataset 1 files found for grid %s' % gr_1st)
+
+            config_fnames_dict = create_config_fnames_dict(configd, dataset_lst, script_dir)
+            _, _, _, _, mesh_lon_name, mesh_lat_name = create_gdept_ncvarnames(
+                config_fnames_dict, configd
+            )
+            mesh_file = config_fnames_dict[configd[1]]['mesh_file']
+            cutx0, cutx1, cuty0, cuty1 = find_cutout_indices_from_netcdf(
+                data_files[0], mesh_file, mesh_lon_name, mesh_lat_name
+            )
+            print('Input file: %s' % data_files[0])
+            print('Mesh file: %s' % mesh_file)
+            print('Cutout indices (zero-based, end-exclusive):')
+            print(
+                '--th 1 cutx0 %i --th 1 cutx1 %i --th 1 cuty0 %i --th 1 cuty1 %i'
+                % (cutx0, cutx1, cuty0, cuty1)
+            )
+            return
 
         # setting up Observations dictionary
         Obs_dict_in = process_argparse_Obs_dict(args)

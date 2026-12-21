@@ -1338,6 +1338,147 @@ def create_ncvar_lon_lat_time_dict(ncvar_d,gr_1st = None,check_var_name_present 
     return nav_lon_varname_dict,nav_lat_varname_dict,time_varname_dict,nav_lon_var_mat,nav_lat_var_mat,time_varname_mat
 
 
+def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
+    """Find a mesh-grid rectangle enclosing the geographic bounds of data coordinates.
+
+    Longitudes are compared circularly, so coordinates on either side of 0/360
+    are handled together. The returned indices refer to the full mesh and use
+    Python's end-exclusive slice convention.
+
+    Parameters
+    ----------
+    data_lon, data_lat : array-like
+        Input-file longitude and latitude coordinates. Each may be 1D or 2D.
+    mesh_lon, mesh_lat : array-like
+        Matching 2D longitude and latitude arrays from the configured mesh.
+
+    Returns
+    -------
+    tuple of int
+        ``(cutx0, cutx1, cuty0, cuty1)`` for slicing the mesh as
+        ``mesh[cuty0:cuty1, cutx0:cutx1]``.
+
+    Raises
+    ------
+    ValueError
+        If coordinate dimensions are invalid, data coordinates are empty, or
+        the mesh has no points within the data coordinate bounds.
+    """
+    data_lon = np.ma.asarray(data_lon, dtype=float).filled(np.nan)
+    data_lat = np.ma.asarray(data_lat, dtype=float).filled(np.nan)
+    mesh_lon = np.ma.asarray(mesh_lon, dtype=float).filled(np.nan)
+    mesh_lat = np.ma.asarray(mesh_lat, dtype=float).filled(np.nan)
+
+    if data_lon.ndim not in (1, 2) or data_lat.ndim not in (1, 2):
+        raise ValueError('Data longitude and latitude must be 1D or 2D coordinates')
+    if data_lon.ndim != data_lat.ndim:
+        raise ValueError('Data longitude and latitude must have matching dimensions')
+    if data_lon.ndim == 2 and data_lon.shape != data_lat.shape:
+        raise ValueError('2D data longitude and latitude coordinates must have matching shapes')
+    if mesh_lon.ndim != 2 or mesh_lon.shape != mesh_lat.shape:
+        raise ValueError('Mesh longitude and latitude must be matching 2D arrays')
+
+    finite_data_lon = data_lon[np.isfinite(data_lon)]
+    finite_data_lat = data_lat[np.isfinite(data_lat)]
+    if finite_data_lon.size == 0 or finite_data_lat.size == 0:
+        raise ValueError('Data longitude and latitude contain no finite coordinates')
+
+    # Compare longitudes around the data's circular mean to handle grids crossing 0/360.
+    lon_radians = np.deg2rad(finite_data_lon)
+    lon_centre = np.rad2deg(np.arctan2(np.sin(lon_radians).mean(),
+                                      np.cos(lon_radians).mean()))
+    data_lon_offset = (finite_data_lon - lon_centre + 180) % 360 - 180
+    mesh_lon_offset = (mesh_lon - lon_centre + 180) % 360 - 180
+    lon_min, lon_max = data_lon_offset.min(), data_lon_offset.max()
+    lat_min, lat_max = finite_data_lat.min(), finite_data_lat.max()
+
+    valid_mesh = np.isfinite(mesh_lon_offset) & np.isfinite(mesh_lat)
+    in_data_bounds = (
+        valid_mesh
+        & (mesh_lon_offset >= lon_min - 1e-4)
+        & (mesh_lon_offset <= lon_max + 1e-4)
+        & (mesh_lat >= lat_min - 1e-4)
+        & (mesh_lat <= lat_max + 1e-4)
+    )
+    y_indices, x_indices = np.where(in_data_bounds)
+    if x_indices.size == 0:
+        raise ValueError('No mesh coordinates fall within the data longitude/latitude bounds')
+
+    return (
+        int(x_indices.min()),
+        int(x_indices.max()) + 1,
+        int(y_indices.min()),
+        int(y_indices.max()) + 1,
+    )
+
+
+def find_cutout_indices_from_netcdf(data_file, mesh_file, mesh_lon_name='glamt',
+                                    mesh_lat_name='gphit'):
+    """Read coordinates from two NetCDF files and find the corresponding cutout.
+
+    The input file's first matching longitude/latitude variables are selected
+    from ``nav_lon``/``lon``/``longitude``/``tlon`` and their latitude
+    equivalents. For coordinate variables with more than two dimensions, the
+    first index of each leading dimension is used. Only coordinate variables
+    are read, but the mesh coordinate arrays may be large.
+
+    Parameters
+    ----------
+    data_file, mesh_file : str or path-like
+        Input data file and the configured mesh file.
+    mesh_lon_name, mesh_lat_name : str, optional
+        Longitude and latitude variable names in the mesh (default ``glamt``
+        and ``gphit``).
+
+    Returns
+    -------
+    tuple of int
+        ``(cutx0, cutx1, cuty0, cuty1)`` using full-grid,
+        end-exclusive indices.
+
+    Raises
+    ------
+    ValueError
+        If coordinate variables are missing/invalid or no mesh points fall
+        within the input coordinates' geographic bounds.
+    """
+    lon_candidates = ('nav_lon', 'lon', 'longitude', 'tlon')
+    lat_candidates = ('nav_lat', 'lat', 'latitude', 'tlat')
+
+    def read_coordinate(nc_file, var_name, label):
+        if var_name not in nc_file.variables:
+            raise ValueError('Coordinate variable %r is missing from %s' % (var_name, label))
+        variable = nc_file.variables[var_name]
+        if variable.ndim > 2:
+            selection = (0,) * (variable.ndim - 2) + (slice(None), slice(None))
+        else:
+            selection = (slice(None),) * variable.ndim
+        coordinate = np.ma.asarray(variable[selection], dtype=float)
+        if coordinate.ndim not in (1, 2):
+            raise ValueError(
+                'Coordinate variable %r in %s must have 1D/2D values, got shape %s'
+                % (var_name, label, coordinate.shape)
+            )
+        return coordinate
+
+    with Dataset(data_file, 'r') as data_nc:
+        data_names = {name.lower(): name for name in data_nc.variables}
+        data_lon_name = next((data_names[name] for name in lon_candidates if name in data_names), None)
+        data_lat_name = next((data_names[name] for name in lat_candidates if name in data_names), None)
+        if data_lon_name is None or data_lat_name is None:
+            raise ValueError(
+                'Could not identify longitude and latitude variables in %s' % data_file
+            )
+        data_lon = read_coordinate(data_nc, data_lon_name, data_file)
+        data_lat = read_coordinate(data_nc, data_lat_name, data_file)
+
+    with Dataset(mesh_file, 'r') as mesh_nc:
+        mesh_lon = read_coordinate(mesh_nc, mesh_lon_name, mesh_file)
+        mesh_lat = read_coordinate(mesh_nc, mesh_lat_name, mesh_file)
+
+    return find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat)
+
+
 def create_lon_lat_dict(Dataset_lst,configd,thd,rootgrp_gdept_dict,xarr_dict,ncglamt,ncgphit,nav_lon_varname_dict,nav_lat_varname_dict,ncdim_d,cutout_d,gr_1st = 'T'):
     """
     Create the 2D longitude and latitude arrays for each dataset, thinned or cut out as requested.
@@ -1820,4 +1961,4 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
 
 
 
-__all__ = ['load_nc_dims', 'load_nc_var_name_list', 'load_nc_var_name_list_WW3', 'load_nn_amm15_amm7_wgt', 'load_nn_amm7_amm15_wgt', 'connect_to_files_with_xarray', 'remove_extra_end_file_dict', 'trim_file_dict', 'create_col_lst', 'create_xarr_dict', 'create_Dataset_lst', 'load_grid_dict', 'create_config_fnames_dict', 'create_rootgrp_gdept_dict', 'create_gdept_ncvarnames', 'create_ncvar_lon_lat_time_dict', 'create_lon_lat_dict', 'resample_xarray', 'extract_time_from_xarr']
+__all__ = ['load_nc_dims', 'load_nc_var_name_list', 'load_nc_var_name_list_WW3', 'load_nn_amm15_amm7_wgt', 'load_nn_amm7_amm15_wgt', 'connect_to_files_with_xarray', 'remove_extra_end_file_dict', 'trim_file_dict', 'create_col_lst', 'create_xarr_dict', 'create_Dataset_lst', 'load_grid_dict', 'create_config_fnames_dict', 'create_rootgrp_gdept_dict', 'create_gdept_ncvarnames', 'create_ncvar_lon_lat_time_dict', 'find_cutout_indices', 'find_cutout_indices_from_netcdf', 'create_lon_lat_dict', 'resample_xarray', 'extract_time_from_xarr']

@@ -78,6 +78,8 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
                         'cutx0/cutx1/cuty0/cuty1 (cut-out of the full grid; indices stay relative to the full grid), '
                         'pxy (max plotted pixels, e.g. 500), lon/lat (four values: min max, min max). '
                         'e.g. --th 1 dxy 5 --th 1 cutx0 3000 --th 1 cutx1 3715')
+    parser.add_argument('--find_cutout', action='store_true',
+                        help='Find and print Dataset 1 full-grid cut-out indices from file/mesh coordinates, then exit (may load large mesh coordinates)')
     parser.add_argument('--datlabs', action='append', nargs='+',help = 'Label for a dataset, e.g. --datlabs 1 OS46. Requires: int(dataset number), str(Dataset label)')
 
     parser.add_argument('--var', type=str,help = 'Variable to initialise with . Requires: str(variable)')

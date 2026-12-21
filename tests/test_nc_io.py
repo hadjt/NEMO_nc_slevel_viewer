@@ -22,6 +22,16 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         self.assertIn("%Y%m%d", help_text)
         self.assertIn("%Y%m%d%H%M%S", help_text)
         self.assertIn("--files", help_text)
+        self.assertIn("--find_cutout", help_text)
+
+    def test_find_cutout_flag_is_opt_in(self):
+        parser = arg_processing.load_NEMO_nc_viewer_parser(
+            load_nemo_slice_zlev_helptext()
+        )
+        self.assertFalse(parser.parse_args(["AMM7", "input.nc"]).find_cutout)
+        self.assertTrue(
+            parser.parse_args(["AMM7", "input.nc", "--find_cutout"]).find_cutout
+        )
 
     @staticmethod
     def make_dataset(time_dimension):
@@ -141,6 +151,64 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         self.assertIn("votemper", var_grid["Dataset 1"])
         self.assertIn("votemper", ncvar_d["Dataset 1"]["T"])
         self.assertEqual(ncdim_d["Dataset 1"]["T"]["t"], "time_counter")
+
+    def test_find_cutout_indices_enclose_data_extent(self):
+        mesh_lon = np.tile(np.arange(8, dtype=float) + 10, (6, 1))
+        mesh_lat = np.tile((np.arange(6, dtype=float) + 50)[:, np.newaxis], (1, 8))
+
+        cutout = nc_io.find_cutout_indices(
+            np.arange(2, 6, dtype=float) + 10,
+            np.arange(1, 5, dtype=float) + 50,
+            mesh_lon,
+            mesh_lat,
+        )
+
+        self.assertEqual(cutout, (2, 6, 1, 5))
+
+    def test_find_cutout_indices_handles_longitude_wrap(self):
+        mesh_lon = np.tile(np.array([358.0, 359.0, 0.0, 1.0]), (3, 1))
+        mesh_lat = np.tile(np.arange(3, dtype=float)[:, np.newaxis], (1, 4))
+
+        cutout = nc_io.find_cutout_indices(
+            np.array([359.0, 0.0]),
+            np.array([1.0, 2.0]),
+            mesh_lon,
+            mesh_lat,
+        )
+
+        self.assertEqual(cutout, (1, 3, 1, 3))
+
+    def test_find_cutout_indices_from_netcdf_uses_common_coordinate_names(self):
+        with TemporaryDirectory() as temp_dir:
+            data_file = Path(temp_dir) / "data.nc"
+            mesh_file = Path(temp_dir) / "mesh.nc"
+
+            with nc_io.Dataset(data_file, "w") as data_nc:
+                data_nc.createDimension("latitude", 2)
+                data_nc.createDimension("longitude", 2)
+                longitude = data_nc.createVariable(
+                    "longitude", "f4", ("longitude",)
+                )
+                latitude = data_nc.createVariable("latitude", "f4", ("latitude",))
+                longitude[:] = [11.0, 12.0]
+                latitude[:] = [51.0, 52.0]
+
+            with nc_io.Dataset(mesh_file, "w") as mesh_nc:
+                mesh_nc.createDimension("time", 2)
+                mesh_nc.createDimension("y", 4)
+                mesh_nc.createDimension("x", 5)
+                mesh_lon = mesh_nc.createVariable("glamt", "f4", ("time", "y", "x"))
+                mesh_lat = mesh_nc.createVariable("gphit", "f4", ("time", "y", "x"))
+                mesh_lon[0] = np.tile(np.arange(10, 15, dtype=float), (4, 1))
+                mesh_lat[0] = np.tile(
+                    np.arange(50, 54, dtype=float)[:, np.newaxis], (1, 5)
+                )
+                mesh_lon[1] = -999
+                mesh_lat[1] = -999
+
+            cutout = nc_io.find_cutout_indices_from_netcdf(data_file, mesh_file)
+
+        self.assertEqual(cutout, (1, 3, 1, 3))
 
     def test_invalid_lead_time_lists_raise_before_opening_files(self):
         cases = [
