@@ -2546,30 +2546,18 @@ def nemo_slice_zlev(config = 'amm7',
             if verbose_debugging: print("Do pcolormesh for ii = %i,jj = %i,ti = %i,zz = %i, var = '%s'"%(ii,jj, ti, zz,var), datetime.now())
 
 
-            # if using_set_array
-            #paxmap.set_cmap(curr_cmap)
-            #paxmap.set_norm(climnorm)
-            #paxmap.set_array(map_dat)  
-            ## comment out pax.append(ax[0].pcolormesh(map_dat_dict
-            # if using_set_array
-            #do_adjacent_map = True
 
             ###cp# For adjacent grids, draw each regridded field in map order; otherwise draw only the selected map.
             if do_adjacent_map & Sec_regrid & (secdataset_proc in Dataset_lst):
                 #pdb.set_trace()
                 print('adjacent_map_ind_lst:',adjacent_map_ind_lst)
-                #print(np.array(Dataset_lst)[adjacent_map_ind_lst[::-1]])
                 for tmp_secdataset_proc in np.array(Dataset_lst)[adjacent_map_ind_lst[::-1]]:
-                #for tmp_secdataset_proc in Dataset_lst:
-                #for tmp_secdataset_proc in ['Dataset 2','Dataset 3','Dataset 1']:
                     tmp_th_d_ind = int(tmp_secdataset_proc[8:])
                     if tmp_secdataset_proc == 'Dataset 1':
                         tmp_map_dat = map_dat_dict[tmp_secdataset_proc]
                     else:
                         tmp_map_dat = map_dat_dict[tmp_secdataset_proc + '_Sec_regrid']
-                    #print('Plotting map for ',tmp_secdataset_proc,tmp_th_d_ind )
                     pax.append(ax[0].pcolormesh(lon_d[tmp_th_d_ind][::pdy,::pdx],lat_d[tmp_th_d_ind][::pdy,::pdx],tmp_map_dat[::pdy,::pdx],cmap = curr_cmap,norm = climnorm, rasterized = True))
-                #pdb.set_trace() 
             else:
                 if Sec_regrid & (secdataset_proc in Dataset_lst):
                     th_d_ind = int(secdataset_proc[8:])
@@ -2577,20 +2565,15 @@ def nemo_slice_zlev(config = 'amm7',
                 else:
                     pax.append(ax[0].pcolormesh(map_dat_dict['x'][::pdy,::pdx],map_dat_dict['y'][::pdy,::pdx],map_dat[::pdy,::pdx],cmap = curr_cmap,norm = climnorm, rasterized = True))
 
-               
-
-
+            # If a 4D (time, lat, lon, depth) variable, plot slices and Hovmöller diagram
             if var_dim[var] == 4:
-                #pdb.set_trace()
                 pax.append(ax[1].pcolormesh(ew_slice_x[::pdx],ew_slice_y[:,::pdx],ew_slice_dat[:,::pdx],cmap = curr_cmap,norm = climnorm, rasterized = True))
                 pax.append(ax[2].pcolormesh(ns_slice_x[::pdy],ns_slice_y[:,::pdy],ns_slice_dat[:,::pdy],cmap = curr_cmap,norm = climnorm, rasterized = True))
                 pax.append(ax[3].pcolormesh(hov_dat_dict['x'],hov_dat_dict['y'],hov_dat,cmap = curr_cmap,norm = climnorm, rasterized = True))
             elif var_dim[var] == 3:
 
-                if secdataset_proc in Dataset_lst:
-                    
+                if secdataset_proc in Dataset_lst:                    
                     for dsi,tmp_datstr in enumerate(Dataset_lst):
-
                         if Sec_regrid:
                             tmp_ew_slice_x = ew_slice_dict['Sec Grid'][tmp_datstr]['x']
                             tmp_ew_slice_y = ew_slice_dict['Sec Grid'][tmp_datstr]['y']
@@ -2607,11 +2590,8 @@ def nemo_slice_zlev(config = 'amm7',
                             tmp_ns_slice_dat = ns_slice_dict[tmp_datstr]
 
                         
-                        #pdb.set_trace()
                         tmplw = 0.5
-                        if secdataset_proc == tmp_datstr:tmplw = 1
-                        #pax2d.append(ax[1].plot(ew_slice_x,ew_slice_dict[tmp_datstr],Dataset_col[dsi], lw = tmplw))
-                        #pax2d.append(ax[2].plot(ns_slice_x,ns_slice_dict[tmp_datstr],Dataset_col[dsi], lw = tmplw))
+                        if secdataset_proc == tmp_datstr: tmplw = 1
                         pax2d.append(ax[1].plot(tmp_ew_slice_x,tmp_ew_slice_dat,Dataset_col[dsi], lw = tmplw))
                         pax2d.append(ax[2].plot(tmp_ns_slice_x,tmp_ns_slice_dat,Dataset_col[dsi], lw = tmplw))
 
@@ -2625,19 +2605,10 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                 else:
                     # only plot the current dataset difference
-                    
-                    #tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                    #tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                    #tmpdataset_oper = secdataset_proc[4]
+                    # get datasets, and operation for the difference
                     tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
 
-                    """
-                    tmpdataset_1 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][0]
-                    tmpdataset_2 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][1]
-                    tmpdataset_oper = dataset_diff_oper_dict['oper_lst'][dataset_diff_oper_dict[secdataset_proc][2]]
-
-                    """
-
+                   
                     if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']: 
                         
 
@@ -2648,13 +2619,10 @@ def nemo_slice_zlev(config = 'amm7',
                         pax2d.append(ax[2].plot(ns_slice_x,ns_slice_dict['Dataset 1']*0, color = '0.5', ls = '--'))
 
                         for tmp_datstr1 in Dataset_lst:
-                            #th_d_ind1 = int(tmp_datstr1[-1])
                             th_d_ind1 = int(tmp_datstr1[8:])
                             for tmp_datstr2 in Dataset_lst:
-                                #th_d_ind2 = int(tmp_datstr2[-1])
                                 th_d_ind2 = int(tmp_datstr2[8:])
                                 if tmp_datstr1!=tmp_datstr2:
-                                    #tmp_diff_str_name = 'Dat%i-Dat%i'%(th_d_ind1,th_d_ind2) 
                                     tmp_diff_str_name = 'Dat%i%sDat%i'%(th_d_ind1,tmpdataset_oper,th_d_ind2)                               
                                     tmplw = 0.5
                                     if secdataset_proc == tmp_diff_str_name:tmplw = 1
@@ -2666,33 +2634,21 @@ def nemo_slice_zlev(config = 'amm7',
                             pax2d.append(ax[2].plot(ns_slice_x,ns_slice_dict['Dataset 1']*0, color = '0.5', ls = '--'))
 
 
-
             if do_MLD:
-                #pdb.set_trace()
                 if MLD_show:
-                    #pdb.set_trace()
                     if var_dim[var]== 4:
                         mldax_lst.append(ax[1].plot(mld_ew_slice_x,mld_ew_slice_dat,'k', lw = 0.5))
                         mldax_lst.append(ax[2].plot(mld_ns_slice_x,mld_ns_slice_dat,'k', lw = 0.5))
 
             tsax_lst = []
-            #Dataset_col = ['r','b','darkgreen','gold']
             # if Dataset X, plot all data sets
             if secdataset_proc in Dataset_lst:
                 
                 for dsi,tmp_datstr in enumerate(Dataset_lst):
                     tmplw = 0.5
                     if secdataset_proc == tmp_datstr:tmplw = 1
-                    #tsax_lst.append(ax[4].plot(ts_dat_dict['x'],ts_dat_dict[tmp_datstr],Dataset_col[dsi], lw = tmplw))
                     tsax_lst.append(ax[4].plot(ts_dat_dict['Sec Grid'][tmp_datstr]['x'],ts_dat_dict['Sec Grid'][tmp_datstr]['data'],Dataset_col[dsi], lw = tmplw))
 
-
-                    #tmp_ts_x = ts_dat_dict['x']
-                    #tmp_ts_y = ts_dat_dict[tmp_datstr]
-                    #tmp_ts_n = np.minimum(tmp_ts_x.size,tmp_ts_y.size)
-                    #tsax_lst.append(ax[4].plot(ts_dat_dict['x'][:tmp_ts_n],ts_dat_dict[tmp_datstr][:tmp_ts_n],Dataset_col[dsi], lw = tmplw))
-
-                    #tsax_lst.append(ax[4].plot(cur_time_datetime_dict[tmp_datstr],ts_dat_dict[tmp_datstr],Dataset_col[dsi], lw = tmplw))
                     if do_ensemble:
                         tsax_lst.append(ax[4].plot(ts_dat_dict['x'],ens_ts_dat[0],'k', lw = 1))
                         tsax_lst.append(ax[4].plot(ts_dat_dict['x'],ens_ts_dat[1],'k', lw = 1))
@@ -2701,17 +2657,9 @@ def nemo_slice_zlev(config = 'amm7',
                     
             else:
                 # only plot the current dataset difference
-                #tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                #tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                #tmpdataset_oper = secdataset_proc[4]
                 tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
 
-                """
-                tmpdataset_1 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][0]
-                tmpdataset_2 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][1]
-                tmpdataset_oper = dataset_diff_oper_dict['oper_lst'][dataset_diff_oper_dict[secdataset_proc][2]]
 
-                """
                 if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']: 
                     
                     tsax_lst.append(ax[4].plot(ts_dat_dict['x'],dataset_comp_func(ts_dat_dict[tmpdataset_1], ts_dat_dict[tmpdataset_2], method = tmpdataset_oper),Dataset_col_diff_dict[secdataset_proc]))
@@ -2720,10 +2668,8 @@ def nemo_slice_zlev(config = 'amm7',
 
 
                     for tmp_datstr1 in Dataset_lst:
-                        #th_d_ind1 = int(tmp_datstr1[-1])
                         th_d_ind1 = int(tmp_datstr1[8:])
                         for tmp_datstr2 in Dataset_lst:
-                            #th_d_ind2 = int(tmp_datstr2[-1])
                             th_d_ind2 = int(tmp_datstr2[8:])
                             if tmp_datstr1!=tmp_datstr2:
                                 tmp_diff_str_name = 'Dat%i-Dat%i'%(th_d_ind1,th_d_ind2)                               
@@ -2734,23 +2680,20 @@ def nemo_slice_zlev(config = 'amm7',
 
                         tsax_lst.append(ax[4].plot(ts_dat_dict['x'],ts_dat_dict['Dataset 1']*0, color = '0.5', ls = '--'))
 
-
-
-
                 else:
+                    print("Operation option tmpdataset_oper not dataset_diff_oper_dict['oper_lst']",tmpdataset_oper,dataset_diff_oper_dict['oper_lst'])
                     pdb.set_trace()
+
             # if Obs, define some plotting handles
             if do_Obs:
                 opax_lst = []
                 oxax_lst = []
                 opaxtx_lst = []
-                #opaxtx = plt.text(None, None, '')
 
             # Plotting Depth Profiles
             pfax_lst = []
             if profvis:
                 pf_xvals = []
-                #Dataset_col = ['r','b','darkgreen','gold']
                 # if Dataset X, plot all data sets
                 if secdataset_proc in Dataset_lst:
                     
@@ -2782,26 +2725,19 @@ def nemo_slice_zlev(config = 'amm7',
 
                             del(tmpprof_1_hpf)
 
-                        #else:
                         
                         # if Obs, plotted the observed data
                         if do_Obs:
                             if Obs_hide == False:
                             
-                                '''# add obs data to pf_xvals to help choose y lims
-                                for tmp_datstr in Dataset_lst:
-                                    #if Obs_dat_dict[tmp_datstr][ob_var]['loaded']:
-                                    for pfi in obs_obs_sel[tmp_datstr]:pf_xvals.append(pfi)
-                                    for pfi in obs_mod_sel[tmp_datstr]:pf_xvals.append(pfi)
-                                    '''
                                 # add obs data to pf_xvals to help choose y lims
-                                #if Obs_dat_dict[tmp_datstr][ob_var]['loaded']:
                                 if obs_load_sel[secdataset_proc]:
                                     try:
                                         for pfi in obs_obs_sel[secdataset_proc]:pf_xvals.append(pfi)
                                         for pfi in obs_mod_sel[secdataset_proc]:pf_xvals.append(pfi)
                                     except:
                                         pdb.set_trace()
+
                                     #plot Obs profile
                                     if len(obs_obs_sel[secdataset_proc])==1:
                                         opax_lst.append([ax[5].axvline(obs_obs_sel[secdataset_proc],color = Obs_vis_d['Prof_obs_col'], ls = Obs_vis_d['Prof_obs_ls_2d'], lw = Obs_vis_d['Prof_obs_lw_2d'])])
@@ -2811,74 +2747,42 @@ def nemo_slice_zlev(config = 'amm7',
                                         
                                         opax_lst.append(ax[5].plot(obs_obs_sel[secdataset_proc], obs_z_sel[secdataset_proc], color=Obs_vis_d['Prof_obs_col'], marker=Obs_vis_d['Prof_obs_ms'], linestyle=Obs_vis_d['Prof_obs_ls'], lw = Obs_vis_d['Prof_obs_lw']))
                                         opax_lst.append(ax[5].plot(obs_mod_sel[secdataset_proc], obs_z_sel[secdataset_proc], color=Obs_vis_d['Prof_mod_col'], marker=Obs_vis_d['Prof_mod_ms'], linestyle=Obs_vis_d['Prof_mod_ls'], lw = Obs_vis_d['Prof_mod_lw']))
-                                        #pdb.set_trace()
                                     # give id info for Obs
                                     if obs_stat_type_sel[secdataset_proc] is not None:
                                         opaxtx_lst.append(ax[5].text(0.02,0.01,'ID = %s\nType: %i\n%s\n%s'%(obs_stat_id_sel[secdataset_proc] ,obs_stat_type_sel[secdataset_proc],obs_stat_time_sel[secdataset_proc].strftime('%Y/%m/%d %H:%M'), lon_lat_to_str(obs_lon_sel[secdataset_proc], obs_lat_sel[secdataset_proc])[0] ), ha = 'left', va = 'bottom', transform=ax[5].transAxes, color = 'k', fontsize = 10,bbox=dict(facecolor='white', alpha=0.5, pad=1, edgecolor='none')))
-                                        #opaxtx = ax[5].text(0.02,0.01,'ID = %s\nType: %i'%(obs_stat_id_sel[tmp_datstr] ,obs_stat_type_sel[tmp_datstr] ), ha = 'left', va = 'bottom', transform=ax[5].transAxes, color = 'k', fontsize = 10,bbox=dict(facecolor='white', alpha=0.75, pad=1, edgecolor='none'))
-
                         
                 else:
                     # only plot the current dataset difference
                     
-                    
-                    
-                    #tmpdataset_1 = 'Dataset ' + secdataset_proc[3]
-                    #tmpdataset_2 = 'Dataset ' + secdataset_proc[8]
-                    #tmpdataset_oper = secdataset_proc[4]
                     tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
-
-                    """
-                    tmpdataset_1 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][0]
-                    tmpdataset_2 = 'Dataset %i'%dataset_diff_oper_dict[secdataset_proc][1]
-                    tmpdataset_oper = dataset_diff_oper_dict['oper_lst'][dataset_diff_oper_dict[secdataset_proc][2]]
-
-                    """
 
                     if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']: 
                         
-                        #pf_xvals.append(pf_dat_dict[tmpdataset_1] - pf_dat_dict[tmpdataset_2])
                         for pfi in dataset_comp_func(pf_dat_dict[tmpdataset_1], pf_dat_dict[tmpdataset_2], method = tmpdataset_oper):pf_xvals.append(pfi)
                         pfax_lst.append(ax[5].plot(dataset_comp_func(pf_dat_dict[tmpdataset_1], pf_dat_dict[tmpdataset_2], method = tmpdataset_oper),pf_dat_dict['y'],Dataset_col_diff_dict[secdataset_proc]))
                         pfax_lst.append(ax[5].plot(pf_dat_dict['Dataset 1']*0,pf_dat_dict['y'], color = '0.5', ls = '--'))
 
-
-
                         for tmp_datstr1 in Dataset_lst:
-                            #th_d_ind1 = int(tmp_datstr1[-1])
                             th_d_ind1 = int(tmp_datstr1[8:])
                             for tmp_datstr2 in Dataset_lst:
-                                #th_d_ind2 = int(tmp_datstr2[-1])
                                 th_d_ind2 = int(tmp_datstr2[8:])
                                 if tmp_datstr1!=tmp_datstr2:
                                     tmp_diff_str_name = 'Dat%i-Dat%i'%(th_d_ind1,th_d_ind2)                               
                                     tmplw = 0.5
                                     if secdataset_proc == tmp_diff_str_name:tmplw = 1
 
-                                    #pf_xvals.append(pf_dat_dict[tmp_datstr1] - pf_dat_dict[tmp_datstr2])
                                     for pfi in dataset_comp_func(pf_dat_dict[tmp_datstr1], pf_dat_dict[tmp_datstr2], method = tmpdataset_oper):pf_xvals.append(pfi)
                                     pfax_lst.append(ax[5].plot(dataset_comp_func(pf_dat_dict[tmp_datstr1], pf_dat_dict[tmp_datstr2], method = tmpdataset_oper),pf_dat_dict['y'],Dataset_col_diff_dict[tmp_diff_str_name], lw = tmplw))
 
                             pfax_lst.append(ax[5].plot(pf_dat_dict['Dataset 1']*0,pf_dat_dict['y'], color = '0.5', ls = '--'))
 
-
-
                     else:
                         pdb.set_trace()
-                #pdb.set_trace()
                 pf_xvals_min = np.ma.array(pf_xvals).ravel().min()
                 pf_xvals_max = np.ma.array(pf_xvals).ravel().max()
-                #pf_xvals_ptp = np.ma.array(pf_xvals).ravel().ptp()
                 pf_xvals_ptp = np.ma.ptp(np.ma.array(pf_xvals).ravel())
-                #pf_xlim = np.ma.array([np.ma.array(pf_xvals).ravel().min(), np.ma.array(pf_xvals).ravel().max()])
                 pf_xlim = np.ma.array([pf_xvals_min-(0.05*pf_xvals_ptp),pf_xvals_max+(0.05*pf_xvals_ptp)])
-                #try:
-                #    pf_xlim = np.ma.array([np.ma.arra(pf_xvals).ravel().min(), np.ma.concatenate(pf_xvals).ravel().max()])
-                #except:
-                #    pdb.set_trace()
                 if pf_xlim.mask.any():pf_xlim = np.ma.array([0,1])
-
-                #print('pf_xvals limits:',pf_xvals_min,pf_xvals_ptp,pf_xvals_max,pf_xlim)
 
 
 
@@ -2891,8 +2795,7 @@ def nemo_slice_zlev(config = 'amm7',
             if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
 
             nice_lev = ''
-                
-            
+
             if z_meth in ['z_slice','z_index']:nice_lev = '%i m'%zz
             elif z_meth == 'ss':nice_lev = 'Surface'
             elif z_meth == 'nb':nice_lev = 'Near-Bed'
@@ -2902,13 +2805,9 @@ def nemo_slice_zlev(config = 'amm7',
                     if z_meth == zm_2d_meth:
                         nice_lev = zm_2d_meth_full
             else:
+                print('zmeth:',zmeth)
+                print('zmeth no accepted, should be something like z_slice; z_index; ss; nb; df, or in:',zm_2d_meth_lst)
                 pdb.set_trace()
-
-            #elif z_meth == 'zm':nice_lev = 'Depth-Mean'
-            #elif z_meth == 'zx':nice_lev = 'Depth-Max'
-            #elif z_meth == 'zn':nice_lev = 'Depth-Min'
-            #elif z_meth == 'zd':nice_lev = 'Depth Spike Mag'
-            #elif z_meth == 'zs':nice_lev = 'Depth-Std'
 
             if var_dim[var] == 4:  
                 map_title_str = '%s (%s); %s %s'%(nice_varname_dict[var],nice_lev,lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0],time_datetime[ti])
@@ -2942,12 +2841,10 @@ def nemo_slice_zlev(config = 'amm7',
             elif var_dim[var] == 3:
                 for ai in [0]: cax.append(plt.colorbar(pax[ai], ax = ax[ai], cax = cbarax[ai]))
             if verbose_debugging: print('added colorbars', datetime.now(), 'len(ax):',len(ax),'len(cax):',len(cax))
-            # apply xlim/ylim if keyword set
 
             ###################################################################################################
             ### Set x/ylims
             ###################################################################################################
-
 
             if cur_xlim is not None:ax[0].set_xlim(cur_xlim)
             if cur_ylim is not None:ax[0].set_ylim(cur_ylim)
@@ -2962,22 +2859,13 @@ def nemo_slice_zlev(config = 'amm7',
             else:
                 ax[4].set_xlim(ts_dat_dict['x'][[0,-1]])
 
-            #pdb.set_trace()
             #reset ylim to time series to data min max, as long as hovtime as been set once
-            #if ax[3].get_xlim() != (0,1.0):
             if var_dim[var] == 4:
                 ax[4].set_xlim(ax[3].get_xlim())
             
             if load_second_files == False:
                 ax[4].set_ylim(ts_dat.min(),ts_dat.max())
             elif load_second_files:
-
-                '''
-                if secdataset_proc == 'Dat1-Dat2':
-                    ax[4].set_ylim((ts_dat_dict['Dataset 1'] - ts_dat_dict['Dataset 2']).min(),(ts_dat_dict['Dataset 1'] - ts_dat_dict['Dataset 2']).max())
-                elif secdataset_proc == 'Dat2-Dat1':
-                    ax[4].set_ylim((ts_dat_dict['Dataset 2'] - ts_dat_dict['Dataset 1']).min(),(ts_dat_dict['Dataset 2'] - ts_dat_dict['Dataset 1']).max())
-                '''
 
                 if secdataset_proc in Dataset_lst:
                     tmpts_minmax_lst = []
@@ -3000,7 +2888,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 for tmp_datstr in Dataset_lst:tmpts_minmax_lst.append((ts_dat_dict[tmp_datstr1] - ts_dat_dict[tmp_datstr2]).min())
                                 for tmp_datstr in Dataset_lst:tmpts_minmax_lst.append((ts_dat_dict[tmp_datstr1] - ts_dat_dict[tmp_datstr2]).max())
 
-
                     ax[4].set_ylim(np.ma.array(tmpts_minmax_lst).min(),np.ma.array(tmpts_minmax_lst).max())
                     del(tmpts_minmax_lst)
                     del(tmp_diff_str_name)
@@ -3014,6 +2901,7 @@ def nemo_slice_zlev(config = 'amm7',
             if zlim_max == None:
                 tmpew_xlim = ax[1].get_xlim()
                 tmpns_xlim = ax[2].get_xlim()
+
                 tmpew_visible_ind = (ew_slice_x>=tmpew_xlim[0]) & (ew_slice_x<=tmpew_xlim[1]) 
                 tmpns_visible_ind = (ns_slice_x>=tmpns_xlim[0]) & (ns_slice_x<=tmpns_xlim[1]) 
 
@@ -3028,11 +2916,9 @@ def nemo_slice_zlev(config = 'amm7',
                 ax[3].set_ylim(tmp_hov_ylim)
 
                 if profvis:
-                    #pdb.set_trace()
                     tmp_py_ylim = [pf_dat_dict['y'].max(),zlim_min]
                     ax[5].set_ylim(tmp_py_ylim)
                     ax[5].set_xlim(pf_xlim)
-                    #
             else:
                 if var_dim[var] == 4:
                     ax[1].set_ylim([zlim_max,zlim_min])
@@ -3042,7 +2928,6 @@ def nemo_slice_zlev(config = 'amm7',
                     tmp_py_ylim = [np.minimum(zlim_max,pf_dat_dict['y'].max()),zlim_min]
                     ax[5].set_ylim(tmp_py_ylim)
                     ax[5].set_xlim(pf_xlim)
-                #pdb.set_trace()
 
             if var_dim[var] == 3:
                 tmpew_xlim = ax[1].get_xlim()
@@ -3168,27 +3053,20 @@ def nemo_slice_zlev(config = 'amm7',
                     crshr_ax.append(ax[0].plot(ew_slice_dict['Sec Grid'][secdataset_proc]['lon'],ew_slice_dict['Sec Grid'][secdataset_proc]['lat'],color = '0.5', alpha = 0.5, ls = '--'))
                     crshr_ax.append(ax[0].plot(ns_slice_dict['Sec Grid'][secdataset_proc]['lon'],ns_slice_dict['Sec Grid'][secdataset_proc]['lat'],color = '0.5', alpha = 0.5, ls = '--'))
             
-            '''
-            cs_plot_1 = ax[0].plot(lon_d[1][jj,:],lat_d[1][jj,:],color = '0.5', alpha = 0.5) 
-            cs_plot_2 = ax[0].plot(lon_d[1][:,ii],lat_d[1][:,ii],color = '0.5', alpha = 0.5)
-            if Sec_regrid_slice:
-                if secdataset_proc in Dataset_lst[1:]:
-                    csrg_plot_1 = ax[0].plot(ew_slice_dict['Sec Grid']['Dataset 1']['lon'],ew_slice_dict['Sec Grid']['Dataset 1']['lat'],color = '0.5', alpha = 0.5, ls = '--') 
-                    csrg_plot_2 = ax[0].plot(ns_slice_dict['Sec Grid']['Dataset 1']['lon'],ns_slice_dict['Sec Grid']['Dataset 1']['lat'],color = '0.5', alpha = 0.5, ls = '--')
-            
-            '''
             cs_line = []
-
 
             # using axhline, axvline, for slices, hov, time series
             cs_line.append(ax[1].axvline(lon_d[1][jj,ii],color = '0.5', alpha = 0.5))
             cs_line.append(ax[2].axvline(lat_d[1][jj,ii],color = '0.5', alpha = 0.5))
             cs_line.append(ax[3].axvline(time_datetime_since_1970[ti],color = '0.5', alpha = 0.5))
             cs_line.append(ax[4].axvline(time_datetime_since_1970[ti],color = '0.5', alpha = 0.5))
+            
             if var_dim[var] == 4:
                 cs_line.append(ax[1].axhline(zz,color = '0.5', alpha = 0.5))
                 cs_line.append(ax[2].axhline(zz,color = '0.5', alpha = 0.5))
+
             cs_line.append(ax[3].axhline(zz,color = '0.5', alpha = 0.5))
+
             if np.prod(ax[4].get_ylim())<0: # if xlim straddles zero
                 cs_line.append(ax[4].axhline(0,color = '0.5', alpha = 0.5))
                 
@@ -3203,14 +3081,11 @@ def nemo_slice_zlev(config = 'amm7',
             ### add dataset labels
             ###################################################################################################
 
-            #if dataset_lab_d['Dataset 1']: tsaxtx1.set_text(dataset_lab_d['Dataset 1'])
 
             if load_second_files:       
                 if secdataset_proc in Dataset_lst:
-                    #for tsaxtx in tsaxtx_lst:tsaxtx.set_visible(True)
                     for tsaxtxd in tsaxtxd_lst:tsaxtxd.set_visible(False)
                 else:
-                    #for tsaxtx in tsaxtx_lst:tsaxtx.set_visible(False)
                     for tsaxtxd in tsaxtxd_lst:tsaxtxd.set_visible(True)
 
                
@@ -3223,30 +3098,23 @@ def nemo_slice_zlev(config = 'amm7',
             ###cp# Contour at the colorbar tick values so contour overlays match the displayed color scale.
             if do_cont:
 
-
                 contcols, contlws, contalphas = '0.5',0.5,0.5
                 cont_val_lst = []
                 
                 for tmpcax in cax:cont_val_lst.append(get_colorbar_values(tmpcax))
                 
-                #conax.append(ax[0].contour(map_dat_dict['x'],map_dat_dict['y'],map_dat,cont_val_lst[0], colors = contcols, linewidths = contlws, alphas = contalphas))
-                                
                 if Sec_regrid & (secdataset_proc in Dataset_lst):
                     th_d_ind = int(secdataset_proc[8:])
                     conax.append(ax[0].contour(lon_d[th_d_ind],lat_d[th_d_ind],map_dat,cont_val_lst[0], colors = contcols, linewidths = contlws, alphas = contalphas))
                 else:
                     conax.append(ax[0].contour(map_dat_dict['x'],map_dat_dict['y'],map_dat,cont_val_lst[0], colors = contcols, linewidths = contlws, alphas = contalphas))
                  
-                
-                
                 if var_dim[var] == 4: 
                     conax.append(ax[1].contour(np.tile(ew_slice_x,(nz,1)),ew_slice_y,ew_slice_dat,cont_val_lst[1], colors = contcols, linewidths = contlws, alphas = contalphas))
                     conax.append(ax[2].contour(np.tile(ns_slice_x,(nz,1)),ns_slice_y,ns_slice_dat,cont_val_lst[2], colors = contcols, linewidths = contlws, alphas = contalphas))
                     if hov_time & ntime>1:
                         conax.append(ax[3].contour(hov_dat_dict['x'],hov_dat_dict['y'],hov_dat,cont_val_lst[3], colors = contcols, linewidths = contlws, alphas = contalphas))
 
-            
-            
             ###################################################################################################
             ### add Observations to map as scatter plot to 
             ###################################################################################################
@@ -3262,14 +3130,12 @@ def nemo_slice_zlev(config = 'amm7',
                 if (secdataset_proc in Dataset_lst):
                     # get current colorlimits
                     obs_clim = get_clim_pcolor(ax = ax[0])
-
                     
                     # for each Obs obs type, 
                     for obvi,ob_var in enumerate(Obs_var_lst_sub):
                         if Obs_dat_dict[secdataset_proc][ob_var]['loaded']:
                             
                             #extract the lon, lat, z and OBS
-                            #pdb.set_trace()
                             tmpobsx = Obs_dat_dict[secdataset_proc][ob_var]['LONGITUDE']
                             tmpobsy = Obs_dat_dict[secdataset_proc][ob_var]['LATITUDE']
                             tmpobsz = Obs_dat_dict[secdataset_proc][ob_var]['DEPTH']
@@ -3277,7 +3143,6 @@ def nemo_slice_zlev(config = 'amm7',
                             #if no obs actually loaded, skip.
                             if len(tmpobsx) == 0:
                                 continue
-
 
                             if Obs_AbsAnom:
                                 tmpobsdat_mat = Obs_dat_dict[secdataset_proc][ob_var]['OBS']
@@ -3293,8 +3158,6 @@ def nemo_slice_zlev(config = 'amm7',
                             # mask z levels where observations are masked. 
                             tmpobsz.mask = tmpobsz.mask |tmpobsdat_mat.mask
 
-
-
                             # if Obs variable is a 2d var
                             if len(tmpobsdat_mat.shape) == 1:
 
@@ -3307,8 +3170,10 @@ def nemo_slice_zlev(config = 'amm7',
                                 if z_meth == 'z_index': 
                                     obs_tmp_zz = zz
                                     print('check ops for z_index')
+
                                 # find the obs nearst to depth zi, or surface
                                 obs_obs_zi_lst = np.ma.abs(tmpobsz - zz).argmin(axis = 1)
+
                                 # find obs at this point
                                 tmpobsdat = np.ma.array([tmpobsdat_mat[tmpzi,tmpzz] for tmpzi, tmpzz in enumerate(obs_obs_zi_lst)])
                                 
@@ -3318,10 +3183,8 @@ def nemo_slice_zlev(config = 'amm7',
                                     # find distance to nearest level
                                     obs_obs_zi_dist_lst = np.ma.abs(tmpobsz - zz).min(axis = 1)
                                     # find depth at this point
-                                    # tmpobsdat_zi = np.ma.array([tmpobsz[tmpzi,tmpzz] for tmpzi, tmpzz in enumerate(obs_obs_zi_lst)])
                                     # mask obs is outside the threshold
                                     tmpobsdat = np.ma.array(tmpobsdat,mask = ((tmpobsdat.mask) | (np.abs(obs_obs_zi_dist_lst)<np.abs(obs_dz_threshold)) == False))
-                                    #pdb.set_trace()
                             elif z_meth == 'nb':
                                 # find deepest obs
                                 obs_obs_zi_lst = tmpobsz.argmax(axis = 1)
@@ -3355,29 +3218,16 @@ def nemo_slice_zlev(config = 'amm7',
                             #scatter plot them
                             if Obs_hide == False:
                                 if Obs_AbsAnom:
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC ))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = 'none' ))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC, facecolor = 'none'))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.5, edgecolors = Obs_scatEC, facecolor = 'none'))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data*0, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.35, edgecolors = Obs_scatEC, facecolor = 'none'))
+                                    
                                     oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.35, edgecolors = Obs_scatEC, facecolor = 'none'))
                                     oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC))
                                 else:
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, s = Obs_scatSS, edgecolors = Obs_scatEC, cmap = matplotlib.cm.seismic ))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, s = Obs_scatSS, edgecolors = 'none', cmap = matplotlib.cm.seismic ))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data, s = Obs_scatSS, edgecolors = Obs_scatEC, facecolor = 'none', cmap = matplotlib.cm.seismic ))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.5, edgecolors = Obs_scatEC, facecolor = 'none'))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC))
-                                    #oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat.data*0, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.35, edgecolors = Obs_scatEC, facecolor = 'none'))
+                                    
                                     oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,               vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS*0.35, edgecolors = Obs_scatEC, facecolor = 'none', cmap = scnd_cmap))
                                     oax_lst.append(ax[0].scatter(tmpobsx,tmpobsy,c = tmpobsdat, vmin = obs_clim[0],vmax = obs_clim[1], s = Obs_scatSS, edgecolors = Obs_scatEC, cmap = scnd_cmap))
                                     
                     # if in anomaly mode, calculate the clim and colorbars for obs data. 
-                    #pdb.set_trace
                     if (len(tmp_obs_lst)>0)& (Obs_AbsAnom == False) & (Obs_hide ==  False):
-                        #try:
-
                         # join all obs types, and all the "within current map" TF array 
                         tmp_obs_mat=np.ma.concatenate(tmp_obs_lst)
                         tmp_obs_llind_mat=np.ma.concatenate(tmp_obs_llind_lst)
@@ -3389,26 +3239,6 @@ def nemo_slice_zlev(config = 'amm7',
                             #set obs_OmB_clim to None, so if not enough obs, doesn't crash when trying to set clims
                             obs_OmB_clim = None
 
-                            '''
-                            # if more than 3 values within the area, calc
-                            if tmp_obs_llind_mat.sum()>3:
-                                obs_OmB_clim = np.percentile(np.abs(tmp_obs_mat[(tmp_obs_mat.mask == False) & tmp_obs_llind_mat]),95)*np.array([-1,1])    
-                            else:
-                                obs_OmB_clim = np.percentile(np.abs(tmp_obs_mat[(tmp_obs_mat.mask == False)]),95)*np.array([-1,1])    
-                            '''
-
-                            '''
-                            # if more than 3 values within the area, calc 
-                            if tmp_obs_llind_mat.sum()>3:
-                                tmp_omb_val_clim = np.abs(tmp_obs_mat[(tmp_obs_mat.mask == False) & tmp_obs_llind_mat])
-                            else:
-                                tmp_omb_val_clim = np.abs(tmp_obs_mat[(tmp_obs_mat.mask == False)])
-
-                            # if more than 2 obs within region, calc clim values
-                            if len(tmp_omb_val_clim)>2:
-                                obs_OmB_clim = np.percentile(tmp_omb_val_clim,95)*np.array([-1,1])    
-                            del(tmp_omb_val_clim)
-                            '''
 
                             tmp_omb_val_clim = np.abs(tmp_obs_mat[(tmp_obs_mat.mask == False) & tmp_obs_llind_mat])
                             if len(tmp_omb_val_clim)>0:
