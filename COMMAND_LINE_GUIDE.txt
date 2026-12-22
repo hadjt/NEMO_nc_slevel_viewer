@@ -181,17 +181,21 @@ dimensions (see section 5).
                 python NEMO_nc_slevel_viewer_dev.py balmfcorig \
                     "/data/baltic/BAL-NEMO_PHY-2026122500.nc" --find_cutout
 
-        This opt-in mode reads the first input file's longitude/latitude and
-        the configured mesh's longitude/latitude coordinates (glamt/gphit by
-        default), prints the full-grid,
-        zero-based, end-exclusive indices as a ready-to-copy --th command,
-        then exits without plotting. It only finds indices for Dataset 1.
-        The mesh coordinate arrays can be large, so this work is done only
-        when requested. For another dataset, run the lookup with that
-        dataset's file and configuration as the positional Dataset 1, then
-        apply the reported values to its dataset number in the combined run.
-        Cut-out settings are shared only by later datasets using the same
-        configuration.
+        This opt-in mode checks every dataset, using its own first input file
+        and configured mesh longitude/latitude coordinates (glamt/gphit by
+        default). It prints zero-based, end-exclusive full-grid indices as
+        ready-to-copy --th options, then exits without plotting. A full-grid
+        edge is printed as None, so an uncropped dataset may look like:
+
+            --th 1 cutx0 0 --th 1 cutx1 None \
+            --th 1 cuty0 0 --th 1 cuty1 None
+
+        Mesh coordinate arrays can be large, so this work is done only when
+        requested. When consecutive datasets share a mesh, the cached mesh
+        coordinates are reused. Cut-out settings are shared only by later
+        datasets using the same configuration; if their cutouts differ, keep
+        the reported --th options for each dataset in order so later entries
+        override earlier shared settings.
 
     --trim_files True|False
         Apply the file range and thinning selected with --th. Defaults to

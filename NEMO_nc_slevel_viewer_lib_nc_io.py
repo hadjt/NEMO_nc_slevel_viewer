@@ -22,6 +22,7 @@ comp = 'linux'
 if computername in ['xcel00','xcfl00']: comp = 'hpc'
 
 from scipy.interpolate import griddata
+from scipy.spatial import cKDTree
 
 
 RotNPole_lon = 177.5
@@ -1339,11 +1340,13 @@ def create_ncvar_lon_lat_time_dict(ncvar_d,gr_1st = None,check_var_name_present 
 
 
 def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
-    """Find a mesh-grid rectangle enclosing the geographic bounds of data coordinates.
+    """Find the mesh-grid rectangle corresponding to the input coordinates.
 
     Longitudes are compared circularly, so coordinates on either side of 0/360
-    are handled together. The returned indices refer to the full mesh and use
-    Python's end-exclusive slice convention.
+    are handled together. Representative points from the input grid are
+    matched to the mesh rather than using a geographic bounding box, which can
+    include unrelated points on a curvilinear grid. Returned indices refer to
+    the full mesh and use Python's end-exclusive slice convention.
 
     Parameters
     ----------
@@ -1354,15 +1357,16 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
 
     Returns
     -------
-    tuple of int
+    tuple
         ``(cutx0, cutx1, cuty0, cuty1)`` for slicing the mesh as
-        ``mesh[cuty0:cuty1, cutx0:cutx1]``.
+        ``mesh[cuty0:cuty1, cutx0:cutx1]``. An end index is ``None`` when the
+        selection reaches that full-grid edge.
 
     Raises
     ------
     ValueError
         If coordinate dimensions are invalid, data coordinates are empty, or
-        the mesh has no points within the data coordinate bounds.
+        representative input coordinates cannot be matched to the mesh.
     """
     data_lon = np.ma.asarray(data_lon, dtype=float).filled(np.nan)
     data_lat = np.ma.asarray(data_lat, dtype=float).filled(np.nan)
@@ -1392,35 +1396,77 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
     lon_min, lon_max = data_lon_offset.min(), data_lon_offset.max()
     lat_min, lat_max = finite_data_lat.min(), finite_data_lat.max()
 
+    coordinate_tolerance = 1e-3
     valid_mesh = np.isfinite(mesh_lon_offset) & np.isfinite(mesh_lat)
     in_data_bounds = (
         valid_mesh
-        & (mesh_lon_offset >= lon_min - 1e-4)
-        & (mesh_lon_offset <= lon_max + 1e-4)
-        & (mesh_lat >= lat_min - 1e-4)
-        & (mesh_lat <= lat_max + 1e-4)
+        & (mesh_lon_offset >= lon_min - coordinate_tolerance)
+        & (mesh_lon_offset <= lon_max + coordinate_tolerance)
+        & (mesh_lat >= lat_min - coordinate_tolerance)
+        & (mesh_lat <= lat_max + coordinate_tolerance)
     )
-    y_indices, x_indices = np.where(in_data_bounds)
-    if x_indices.size == 0:
+    candidate_y, candidate_x = np.where(in_data_bounds)
+    if candidate_x.size == 0:
         raise ValueError('No mesh coordinates fall within the data longitude/latitude bounds')
 
-    return (
-        int(x_indices.min()),
-        int(x_indices.max()) + 1,
-        int(y_indices.min()),
-        int(y_indices.max()) + 1,
-    )
+    if data_lon.ndim == 2:
+        data_lon_2d_offset = (data_lon - lon_centre + 180) % 360 - 180
+        sample_y = np.unique([0, data_lon.shape[0] // 2, data_lon.shape[0] - 1])
+        sample_x = np.unique([0, data_lon.shape[1] // 2, data_lon.shape[1] - 1])
+        sample_yy, sample_xx = np.meshgrid(sample_y, sample_x, indexing='ij')
+        sample_lon = data_lon_2d_offset[sample_yy, sample_xx]
+        sample_lat = data_lat[sample_yy, sample_xx]
+    else:
+        sample_y = np.unique([0, data_lat.size // 2, data_lat.size - 1])
+        sample_x = np.unique([0, data_lon.size // 2, data_lon.size - 1])
+        data_lon_1d_offset = (data_lon - lon_centre + 180) % 360 - 180
+        sample_lon, sample_lat = np.meshgrid(
+            data_lon_1d_offset[sample_x], data_lat[sample_y]
+        )
+
+    valid_samples = np.isfinite(sample_lon) & np.isfinite(sample_lat)
+    if not valid_samples.all():
+        raise ValueError('Representative data longitude/latitude coordinates are not finite')
+
+    lon_scale = max(abs(np.cos(np.deg2rad(finite_data_lat.mean()))), 1e-3)
+    mesh_points = np.column_stack((
+        mesh_lon_offset[candidate_y, candidate_x] * lon_scale,
+        mesh_lat[candidate_y, candidate_x],
+    ))
+    data_points = np.column_stack((
+        sample_lon.ravel() * lon_scale,
+        sample_lat.ravel(),
+    ))
+    nearest_distance, nearest_index = cKDTree(mesh_points).query(data_points)
+    if nearest_distance.max() > coordinate_tolerance:
+        raise ValueError(
+            'Representative input coordinates do not match the mesh closely enough '
+            '(maximum distance %.6g degrees; tolerance %.6g)'
+            % (nearest_distance.max(), coordinate_tolerance)
+        )
+    y_indices = candidate_y[nearest_index]
+    x_indices = candidate_x[nearest_index]
+
+    cutx0, cutx1 = int(x_indices.min()), int(x_indices.max()) + 1
+    cuty0, cuty1 = int(y_indices.min()), int(y_indices.max()) + 1
+    if cutx0 == 0 and cutx1 == mesh_lon.shape[1]:
+        cutx1 = None
+    if cuty0 == 0 and cuty1 == mesh_lon.shape[0]:
+        cuty1 = None
+    return cutx0, cutx1, cuty0, cuty1
 
 
 def find_cutout_indices_from_netcdf(data_file, mesh_file, mesh_lon_name='glamt',
-                                    mesh_lat_name='gphit'):
+                                    mesh_lat_name='gphit', mesh_cache=None):
     """Read coordinates from two NetCDF files and find the corresponding cutout.
 
     The input file's first matching longitude/latitude variables are selected
     from ``nav_lon``/``lon``/``longitude``/``tlon`` and their latitude
     equivalents. For coordinate variables with more than two dimensions, the
     first index of each leading dimension is used. Only coordinate variables
-    are read, but the mesh coordinate arrays may be large.
+    are read, but the mesh coordinate arrays may be large. For 2D source
+    coordinates, representative points are matched against the mesh, and the
+    resulting crop is checked against the source grid dimensions.
 
     Parameters
     ----------
@@ -1429,18 +1475,23 @@ def find_cutout_indices_from_netcdf(data_file, mesh_file, mesh_lon_name='glamt',
     mesh_lon_name, mesh_lat_name : str, optional
         Longitude and latitude variable names in the mesh (default ``glamt``
         and ``gphit``).
+    mesh_cache : dict, optional
+        Cache for the most recently read mesh coordinates, to avoid loading a
+        shared mesh repeatedly when checking several datasets.
 
     Returns
     -------
-    tuple of int
+    tuple
         ``(cutx0, cutx1, cuty0, cuty1)`` using full-grid,
-        end-exclusive indices.
+        end-exclusive indices. ``cutx1`` or ``cuty1`` is ``None`` when the
+        selection reaches that full-grid edge.
 
     Raises
     ------
     ValueError
-        If coordinate variables are missing/invalid or no mesh points fall
-        within the input coordinates' geographic bounds.
+        If coordinate variables are missing/invalid, source points cannot be
+        matched to the mesh, or the resulting crop dimensions do not match the
+        source coordinate grid.
     """
     lon_candidates = ('nav_lon', 'lon', 'longitude', 'tlon')
     lat_candidates = ('nav_lat', 'lat', 'latitude', 'tlat')
@@ -1472,11 +1523,31 @@ def find_cutout_indices_from_netcdf(data_file, mesh_file, mesh_lon_name='glamt',
         data_lon = read_coordinate(data_nc, data_lon_name, data_file)
         data_lat = read_coordinate(data_nc, data_lat_name, data_file)
 
-    with Dataset(mesh_file, 'r') as mesh_nc:
-        mesh_lon = read_coordinate(mesh_nc, mesh_lon_name, mesh_file)
-        mesh_lat = read_coordinate(mesh_nc, mesh_lat_name, mesh_file)
+    mesh_cache_key = (os.path.abspath(os.fspath(mesh_file)), mesh_lon_name, mesh_lat_name)
+    if mesh_cache is not None and mesh_cache_key in mesh_cache:
+        mesh_lon, mesh_lat = mesh_cache[mesh_cache_key]
+    else:
+        with Dataset(mesh_file, 'r') as mesh_nc:
+            mesh_lon = read_coordinate(mesh_nc, mesh_lon_name, mesh_file)
+            mesh_lat = read_coordinate(mesh_nc, mesh_lat_name, mesh_file)
+        if mesh_cache is not None:
+            mesh_cache.clear()
+            mesh_cache[mesh_cache_key] = mesh_lon, mesh_lat
 
-    return find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat)
+    cutx0, cutx1, cuty0, cuty1 = find_cutout_indices(
+        data_lon, data_lat, mesh_lon, mesh_lat
+    )
+    expected_x = data_lon.shape[-1] if data_lon.ndim == 2 else data_lon.size
+    expected_y = data_lat.shape[-2] if data_lat.ndim == 2 else data_lat.size
+    actual_x = (mesh_lon.shape[1] if cutx1 is None else cutx1) - cutx0
+    actual_y = (mesh_lon.shape[0] if cuty1 is None else cuty1) - cuty0
+    if (actual_y, actual_x) != (expected_y, expected_x):
+        raise ValueError(
+            'Coordinate matching selects a mesh crop of shape %s, but the '
+            'input coordinate grid shape is %s; cannot determine a matching cut-out'
+            % ((actual_y, actual_x), (expected_y, expected_x))
+        )
+    return cutx0, cutx1, cuty0, cuty1
 
 
 def create_lon_lat_dict(Dataset_lst,configd,thd,rootgrp_gdept_dict,xarr_dict,ncglamt,ncgphit,nav_lon_varname_dict,nav_lat_varname_dict,ncdim_d,cutout_d,gr_1st = 'T'):

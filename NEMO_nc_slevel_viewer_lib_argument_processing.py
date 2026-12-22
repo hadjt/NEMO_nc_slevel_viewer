@@ -75,11 +75,11 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of another dataset (the positional config is dataset 1), e.g. --configs 2 AMM7. Requires: int(dataset number), str(config). Configs: AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT, ORCA12, GCOAST, AMM7CMEMS, AMM15CMEMS...')
     parser.add_argument('--th', action='append', nargs='+',help = 'Thinning, subsetting and cut-out options. Requires: [int(dataset number)] str(option) value; dataset 1 settings apply to all datasets unless overridden. '
                         'Options: dxy/dx/dy (every nth point), df/f0/f1 (file step, first, last), x0/x1/y0/y1 (index range), '
-                        'cutx0/cutx1/cuty0/cuty1 (cut-out of the full grid; indices stay relative to the full grid), '
+                        'cutx0/cutx1/cuty0/cuty1 (cut-out of the full grid; indices stay relative to the full grid, and None is allowed for cutx1/cuty1), '
                         'pxy (max plotted pixels, e.g. 500), lon/lat (four values: min max, min max). '
                         'e.g. --th 1 dxy 5 --th 1 cutx0 3000 --th 1 cutx1 3715')
     parser.add_argument('--find_cutout', action='store_true',
-                        help='Find and print Dataset 1 full-grid cut-out indices from file/mesh coordinates, then exit (may load large mesh coordinates)')
+                        help='Find and print full-grid cut-out indices for every dataset, then exit (may load large mesh coordinates)')
     parser.add_argument('--datlabs', action='append', nargs='+',help = 'Label for a dataset, e.g. --datlabs 1 OS46. Requires: int(dataset number), str(Dataset label)')
 
     parser.add_argument('--var', type=str,help = 'Variable to initialise with . Requires: str(variable)')
@@ -669,6 +669,12 @@ def process_argparse_thd(args,configd, dataset_lst, nDataset):
                         thd[dsi]['lat1'] = float(tmp_thval_2)
                     elif tmp_thvar.upper() in ['LON0','LON1','LAT0','LAT1']:
                         thd[dsi][tmp_thvar.lower()] = float(tmp_thval)
+                    elif tmp_thval is None:
+                        if tmp_thvar.lower() not in ['cutx1', 'cuty1']:
+                            raise ValueError(
+                                'None is only valid for cutx1 and cuty1 in --th options'
+                            )
+                        thd[dsi][tmp_thvar.lower()] = None
                     else:
                         thd[dsi][tmp_thvar.lower()] = int(tmp_thval)
     

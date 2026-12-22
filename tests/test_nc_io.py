@@ -33,6 +33,34 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
             parser.parse_args(["AMM7", "input.nc", "--find_cutout"]).find_cutout
         )
 
+    def test_th_cutout_accepts_none_end_and_later_dataset_override(self):
+        parser = arg_processing.load_NEMO_nc_viewer_parser(
+            load_nemo_slice_zlev_helptext()
+        )
+        args = parser.parse_args(
+            [
+                "ORCA12", "input.nc",
+                "--th", "1", "cutx0", "0",
+                "--th", "1", "cutx1", "None",
+                "--th", "1", "cuty0", "0",
+                "--th", "1", "cuty1", "None",
+                "--th", "2", "cutx0", "100",
+                "--th", "2", "cutx1", "200",
+            ]
+        )
+
+        thd = arg_processing.process_argparse_thd(
+            args, {1: "ORCA12", 2: "ORCA12"},
+            ["Dataset 1", "Dataset 2"], 2,
+        )
+
+        self.assertEqual(
+            (thd[1]["cutx0"], thd[1]["cutx1"], thd[1]["cuty0"], thd[1]["cuty1"]),
+            (0, None, 0, None),
+        )
+        self.assertEqual((thd[2]["cutx0"], thd[2]["cutx1"]), (100, 200))
+        self.assertEqual((thd[2]["cuty0"], thd[2]["cuty1"]), (0, None))
+
     @staticmethod
     def make_dataset(time_dimension):
         dimensions = (time_dimension, "deptht", "y", "x")
@@ -164,6 +192,32 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
         )
 
         self.assertEqual(cutout, (2, 6, 1, 5))
+
+    def test_find_cutout_indices_matches_2d_grid_samples_not_bounding_box(self):
+        mesh_lon = np.tile(np.arange(10, dtype=float) + 10, (8, 1))
+        mesh_lat = np.tile(np.arange(8, dtype=float)[:, np.newaxis], (1, 10))
+        mesh_lat[6] = 3.5
+        data_lon = mesh_lon[2:5, 3:7]
+        data_lat = mesh_lat[2:5, 3:7]
+
+        cutout = nc_io.find_cutout_indices(
+            data_lon, data_lat, mesh_lon, mesh_lat
+        )
+
+        self.assertEqual(cutout, (3, 7, 2, 5))
+
+    def test_find_cutout_indices_returns_none_for_full_grid_edges(self):
+        mesh_lon = np.tile(np.arange(4, dtype=float), (3, 1))
+        mesh_lat = np.tile(np.arange(3, dtype=float)[:, np.newaxis], (1, 4))
+
+        cutout = nc_io.find_cutout_indices(
+            np.arange(4, dtype=float),
+            np.arange(3, dtype=float),
+            mesh_lon,
+            mesh_lat,
+        )
+
+        self.assertEqual(cutout, (0, None, 0, None))
 
     def test_find_cutout_indices_handles_longitude_wrap(self):
         mesh_lon = np.tile(np.array([358.0, 359.0, 0.0, 1.0]), (3, 1))

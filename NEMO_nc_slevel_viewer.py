@@ -6181,25 +6181,50 @@ def main():
         for dsi in range(1,nDataset+1): print(thd[dsi])
 
         if args.find_cutout:
-            data_files = fname_dict['Dataset 1'].get(gr_1st, [])
-            if not data_files:
-                parser.error('No Dataset 1 files found for grid %s' % gr_1st)
-
             config_fnames_dict = create_config_fnames_dict(configd, dataset_lst, script_dir)
-            _, _, _, _, mesh_lon_name, mesh_lat_name = create_gdept_ncvarnames(
-                config_fnames_dict, configd
-            )
-            mesh_file = config_fnames_dict[configd[1]]['mesh_file']
-            cutx0, cutx1, cuty0, cuty1 = find_cutout_indices_from_netcdf(
-                data_files[0], mesh_file, mesh_lon_name, mesh_lat_name
-            )
-            print('Input file: %s' % data_files[0])
-            print('Mesh file: %s' % mesh_file)
+            mesh_cache = {}
             print('Cutout indices (zero-based, end-exclusive):')
-            print(
-                '--th 1 cutx0 %i --th 1 cutx1 %i --th 1 cuty0 %i --th 1 cuty1 %i'
-                % (cutx0, cutx1, cuty0, cuty1)
-            )
+            for dataset_ind, dataset_name in enumerate(dataset_lst, start=1):
+                dataset_grids = fname_dict[dataset_name]
+                candidate_grids = [gr_1st, 'T']
+                data_grid = next(
+                    (
+                        grid_name for grid_name in candidate_grids
+                        if grid_name in dataset_grids and len(dataset_grids[grid_name]) > 0
+                    ),
+                    None,
+                )
+                if data_grid is None:
+                    data_grid = next(
+                        (
+                            grid_name for grid_name, files in dataset_grids.items()
+                            if len(files) > 0
+                        ),
+                        None,
+                    )
+                if data_grid is None:
+                    parser.error('No input files found for %s' % dataset_name)
+
+                dataset_config = configd[dataset_ind]
+                if dataset_config is None:
+                    dataset_config = configd[1]
+                _, _, _, _, mesh_lon_name, mesh_lat_name = create_gdept_ncvarnames(
+                    config_fnames_dict, {1: dataset_config}
+                )
+                mesh_file = config_fnames_dict[dataset_config]['mesh_file']
+                data_file = dataset_grids[data_grid][0]
+                print('%s (%s): %s' % (dataset_name, dataset_config, data_file))
+                cutx0, cutx1, cuty0, cuty1 = find_cutout_indices_from_netcdf(
+                    data_file, mesh_file, mesh_lon_name, mesh_lat_name,
+                    mesh_cache=mesh_cache,
+                )
+                print(
+                    '--th %i cutx0 %s --th %i cutx1 %s --th %i cuty0 %s --th %i cuty1 %s'
+                    % (
+                        dataset_ind, cutx0, dataset_ind, cutx1,
+                        dataset_ind, cuty0, dataset_ind, cuty1,
+                    )
+                )
             return
 
         # setting up Observations dictionary
