@@ -3452,32 +3452,20 @@ def nemo_slice_zlev(config = 'amm7',
                     exit_click = True
                     if verbose_debugging: print('Mouse clicked outside transport buttons, so stopping Loop')
             if mode == 'Click':
-                #if verbose_debugging: print('mode Click, check justplot:',justplot, datetime.now())
                 if justplot == False:
                     
-                    #if verbose_debugging: print('justplot false, ginput:',justplot, datetime.now())
-                    
-                    #tmp_press = plt.ginput(1)
                     # the click that exited Loop is already in mouse_info, so use it instead of waiting for another
                     if not exit_click:
                         buttonpress = True
                         while buttonpress: buttonpress = plt.waitforbuttonpress()
-                    #tmp_press = [[mouse_info['xdata'],mouse_info['ydata']]]
-                    #print(tmp_press)
-                    #tmp_press = [[mouse_info['x']/(fig.get_figwidth()*fig.get_dpi()),mouse_info['y']/(fig.get_figheight()*fig.get_dpi())]]
                     tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
-                    #print(tmp_press)
-                    
+                   
 
                     if not exit_click: del(buttonpress)
-                    #pdb.set_trace()
-                    #mouse_info = {'button':event.button,'x':event.x, 'y':event.y, 'xdata':event.xdata, 'ydata':event.ydata}
             # a new click on a transport button while playing is actioned like a normal click
             if loop_strip_click:
                 tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
 
-            # if tmp_press is empty (button press detected from another window, persist previous location. 
-            #    Previously a empty array led to a continue, which led to the bug where additional colorbar were added
             if len(tmp_press) == 0:
                 press_ginput = press_ginput
                 button_press = False
@@ -3512,8 +3500,7 @@ def nemo_slice_zlev(config = 'amm7',
             ###################################################################################################
 
             clii,cljj = press_ginput[0][0],press_ginput[0][1]
-                
-            
+                        
             ###################################################################################################
             ### If justplot, hijack code
             ###################################################################################################
@@ -3529,11 +3516,9 @@ def nemo_slice_zlev(config = 'amm7',
                 clickax = fig.add_axes([0,0,0.001,0.001], frameon=False)
                 clickax.axis('off')
    
-
                 save_figure_funct()
 
                 if just_plt_cnt == len(just_plt_vals): return 
-
 
                 clii,cljj  = 0,0
                 secdataset_proc = just_plt_vals[just_plt_cnt][0]
@@ -3544,9 +3529,6 @@ def nemo_slice_zlev(config = 'amm7',
                     tmpdataset_1 = 'Dataset %s'%tmpdatasetnum_1
                     tmpdataset_2 = 'Dataset %s'%tmpdatasetnum_2
 
-                    #pdb.set_trace()
-
-                #pdb.set_trace()
                 if init_clim_sym is None:
                     if secdataset_proc in Dataset_lst:
                         clim_sym = False
@@ -3592,11 +3574,9 @@ def nemo_slice_zlev(config = 'amm7',
                 just_plt_cnt += 1
 
 
-            
             ###################################################################################################
             ### get and set current xylims
             ###################################################################################################
-
 
 
             if do_timer: timer_lst.append(('set current xylims',datetime.now()))
@@ -3612,10 +3592,6 @@ def nemo_slice_zlev(config = 'amm7',
             ax[0].set_xlim(cur_xlim)
             ax[0].set_ylim(cur_ylim)
 
-
-
-            
-            
             ###################################################################################################
             ### Get click coords
             ###################################################################################################
@@ -3626,22 +3602,11 @@ def nemo_slice_zlev(config = 'amm7',
             is_in_axes = False
             
             # convert the mouse click into data indices, and report which axes was clicked
-            '''
-            try:
-                sel_ax,sel_ii,sel_jj,sel_ti,sel_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,clii,cljj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
-            except:
-                print('indices_from_ginput_ax failed',clii,cljj )
-                pdb.set_trace()
-            '''
             sel_ax,sel_ii,sel_jj,sel_ti,sel_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,clii,cljj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
-            
-                
+                            
             if verbose_debugging: print("selected sel_ax = %s,sel_ii = %s,sel_jj = %s,sel_ti = %s,sel_zz = %s"%(sel_ax,sel_ii,sel_jj,sel_ti,sel_zz))
 
-            #print(sel_ax,sel_ii,sel_jj,sel_ti,sel_zz )
-
             if sel_ax is not None :  is_in_axes = True 
-
             
             ###################################################################################################
             ### If axes clicked, change ind, decide what data to reload
@@ -3654,39 +3619,31 @@ def nemo_slice_zlev(config = 'amm7',
             if sel_ax == 0:               
                 ii = sel_ii
                 jj = sel_jj
-
                 # and reload slices, and hovmuller/time series
                 reload_ew = True
                 reload_ns = True
                 reload_hov = True
                 reload_ts = True
-
             elif sel_ax in [1]: 
                 ii = sel_ii
-                # if in ew slice, change ns slice, and hov/time series
-                
+                # if in ew slice, change ns slice, and hov/time series                
                 reload_ns = True
                 reload_hov = True
-                reload_ts = True
-                
+                reload_ts = True                
             elif sel_ax in [2]:
                 jj = sel_jj
                 # if in ns slice, change ew slice, and hov/time series
-
                 reload_ew = True
                 reload_hov = True
                 reload_ts = True
-
             elif sel_ax in [3, 5]:
                 # if in hov/time series, change map, and slices
-
                 # re calculate depth values, as y scale reversed, 
                 zz = sel_zz
                 z_meth = z_meth_default
                 
                 if z_meth_default == 'z_index':
                     zi = np.abs(grid_dict['Dataset 1']['gdept'][:,jj,ii] - sel_zz).argmin()
-
                 
                 reload_map = True
                 reload_ts = True
@@ -3707,8 +3664,7 @@ def nemo_slice_zlev(config = 'amm7',
                     (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
                         obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
                 if do_MLD:
-                    reload_MLD = True
-   
+                    reload_MLD = True  
             
             if mode == 'Loop':
                 # step in the play direction, wrapping at either end
@@ -3718,9 +3674,6 @@ def nemo_slice_zlev(config = 'amm7',
                 elif ti < 0:
                     ti = ntime - 1
                     
-
-                    
-            
             if verbose_debugging: print('Decide what to reload', datetime.now())
 
             if verbose_debugging: print("selected ii = %s,jj = %s,ti = %s,zz = %s"%(ii,jj,ti,zz))
@@ -3728,8 +3681,6 @@ def nemo_slice_zlev(config = 'amm7',
             # if in button, change variables. 
             if verbose_debugging: print('Interpret Mouse click: Change Variable', datetime.now())
 
-            
-            
             ###################################################################################################
             ### If var clicked, change var
             ###################################################################################################
@@ -3792,7 +3743,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
                                     obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
                                 
-
                 ###################################################################################################
                 ### If function clicked, call function
                 ###################################################################################################
@@ -3817,7 +3767,6 @@ def nemo_slice_zlev(config = 'amm7',
                         #flush canvas
                         fig.canvas.flush_events()
 
-
                         if but_name in 'Reset zoom':
                             # set xlim and ylim to max size possible from lat_d[1] and nav_lon
                             cur_xlim = np.array([lon_d[1].min(),lon_d[1].max()])
@@ -3837,14 +3786,10 @@ def nemo_slice_zlev(config = 'amm7',
                                 if mouse_info['button'].name == 'RIGHT':tmp_zoom_in = False
                                 
                                 plt.sca(clickax)
-                                #tmpzoom0 = plt.ginput(1)
-
                                 buttonpress = True
                                 while buttonpress: buttonpress = plt.waitforbuttonpress()
-                                #tmpzoom0 = [[mouse_info['xdata'],mouse_info['ydata']]]
                                 tmpzoom0 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                 del(buttonpress)
-
 
                                 if tmp_zoom_in:
                                     zoom_col = 'r'
@@ -3860,10 +3805,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 if zoom0_ax in [1,2,3]:
                                     zlim_max = zoom0_zz
                                 elif zoom0_ax in [0]:
-
                                     zoomax_lst = []
-
-
                                     if zoom_corner_point:
                                         if (zoom0_sel_xlocval is not None)&(zoom0_sel_ylocval is not None): # redundant, as (zoom0_ax in [0]) will be False is zoom0_ax = None
                                             zoomax_lst.append(ax[0].plot(zoom0_sel_xlocval,zoom0_sel_ylocval,'+', color = zoom_col))
@@ -3872,16 +3814,13 @@ def nemo_slice_zlev(config = 'amm7',
                                             fig.canvas.flush_events()
                                             if verbose_debugging: print('Canvas drawn and flushed', datetime.now())
 
-                                    #tmpzoom1 = plt.ginput(1)
                                     buttonpress = True
                                     while buttonpress: buttonpress = plt.waitforbuttonpress()
-                                    #tmpzoom1 = [[mouse_info['xdata'],mouse_info['ydata']]]
                                     tmpzoom1 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                     del(buttonpress)
 
                                     zoom1_ax,zoom1_ii,zoom1_jj,zoom1_ti,zoom1_zz, zoom1_sel_xlocval,zoom1_sel_ylocval = indices_from_ginput_ax(ax,tmpzoom1[0][0],tmpzoom1[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
                                         
-
                                     if zoom_corner_point:
                                         if (zoom1_sel_xlocval is not None)&(zoom1_sel_ylocval is not None):
                                             zoomax_lst.append(ax[0].plot(zoom1_sel_xlocval,zoom1_sel_ylocval,'+', color = zoom_col))
@@ -3895,14 +3834,10 @@ def nemo_slice_zlev(config = 'amm7',
                                     if verbose_debugging: print(cur_xlim)
                                     if verbose_debugging: print(cur_ylim)
 
-
-
                                     # if both clicks in main axes, use clicks for the new x and ylims
                                     if (zoom0_ax is not None) & (zoom1_ax is not None):
                                         if zoom0_ax == zoom1_ax:
                                             if zoom0_ax == 0:
-                                                #cl_cur_xlim = np.array([lon_d[1][zoom0_jj,zoom0_ii],lon_d[1][zoom1_jj,zoom1_ii]])
-                                                #cl_cur_ylim = np.array([lat_d[1][zoom0_jj,zoom0_ii],lat_d[1][zoom1_jj,zoom1_ii]])
 
                                                 cl_cur_xlim = np.array([zoom0_sel_xlocval,zoom1_sel_xlocval])
                                                 cl_cur_ylim = np.array([zoom0_sel_ylocval,zoom1_sel_ylocval])
@@ -3913,18 +3848,13 @@ def nemo_slice_zlev(config = 'amm7',
                                                     cur_ylim = cl_cur_ylim
                                                 else:
                                                     # If right click (initially, or last time), zoom out. 
-                                                    #pdb.set_trace()
                                                     #current width of the x and y axis
-                                                    #dcur_xlim = cur_xlim.ptp()
-                                                    #dcur_ylim = cur_ylim.ptp()
                                                     dcur_xlim = np.ptp(cur_xlim)
                                                     dcur_ylim = np.ptp(cur_ylim)
                                                     #middle of current the x and y axis
                                                     mncur_xlim = cur_xlim.mean()
                                                     mncur_ylim = cur_ylim.mean()
                                                     #width of the clicked x and y points
-                                                    #dcur_cl_xlim = cl_cur_xlim.ptp()
-                                                    #dcur_cl_ylim = cl_cur_ylim.ptp()
                                                     dcur_cl_xlim = np.ptp(cl_cur_xlim)
                                                     dcur_cl_ylim = np.ptp(cl_cur_ylim)
                                                     
@@ -3932,13 +3862,9 @@ def nemo_slice_zlev(config = 'amm7',
                                                     cur_xlim = dcur_xlim*(dcur_xlim/dcur_cl_xlim)*np.array([-0.5,0.5])+mncur_xlim
                                                     cur_ylim = dcur_ylim*(dcur_ylim/dcur_cl_ylim)*np.array([-0.5,0.5])+mncur_ylim
 
-
-
-
                                 if verbose_debugging: print(cur_xlim)
                                 if verbose_debugging: print(cur_ylim)
                                 func_but_text_han['Zoom'].set_color('k')
-                                # redraw canvas
                                 fig.canvas.draw_idle()
                                 
                                 #flush canvas
@@ -3960,47 +3886,26 @@ def nemo_slice_zlev(config = 'amm7',
                                 func_but_text_han['Axis'].set_text('Axis: Auto')
                                 axis_scale = 'Auto'
                                 ax[0].axis('auto')
-                                #cur_xlim = np.array([lon_d[1].min(),lon_d[1].max()])
-                                #cur_ylim = np.array([lat_d[1].min(),lat_d[1].max()])
-                            '''
-                        elif but_name == 'Clim: Reset':
-                            clim = None
-
-                            '''
                         elif but_name == 'MLD':
                             ###cp# Left-click toggles the mixed-layer overlay; right-click selects which MLD field to plot.
                             if mouse_info['button'].name == 'LEFT':
                                 if MLD_show == True:
-
                                     func_but_text_han['MLD'].set_color('0.5')
                                     MLD_show = False
                                 elif MLD_show == False:
-
                                     func_but_text_han['MLD'].set_color('k')
                                     MLD_show = True
 
-
-
-
                             elif mouse_info['button'].name == 'RIGHT':
-
-                                # Bring up a options window for Obs
-                                
+                                # Bring up a options window for Obs                                
                                 # button names                            
                                 mld_but_names = MLD_var_lst + ['Close']
-                                
-                                
+                                                                
                                 # button switches  
                                 mld_but_sw = {}
-                                #obs_but_sw['Hide_Obs'] = {'v':Obs_hide, 'T':'Show Obs','F': 'Hide Obs'}
-                                #obs_but_sw['Edges'] = {'v':Obs_hide, 'T':'Show Edges','F': 'Hide Edges'}
-                                #obs_but_sw['Loc'] = {'v':Obs_hide, 'T':"Don't Selected point",'F': 'Move Selected point'}
-                                #for m_var in MLD_var_lst:  mld_but_sw[m_var] = {'v':m_var == MLD_var ,'T': m_var + ' selected','F':'choose ' +m_var,'T_col': 'k','F_col':'0.5'}
                                 for m_var in MLD_var_lst:  mld_but_sw[m_var] = {'v':m_var == MLD_var ,'T': m_var ,'F': m_var,'T_col': 'r','F_col':'k'}
 
                                 mldbut_sel = pop_up_opt_window(mld_but_names, opt_but_sw = mld_but_sw)
-
-                                
 
                                 # Set the main figure and axis to be current
                                 plt.figure(fig.figure)
@@ -4015,12 +3920,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     print('MLD_var:',MLD_var)
                                     print('reload_MLD:',reload_MLD)
 
-                                # if the button closed was one of the Obs types, add or remove from the hide list
-                                #for m_var in MLD_var_lst:  
-                                #    if mld_but_sw[m_var]['v']:
-                                #        MLD_var = m_var
-                                        
-                        
 
                         elif but_name == 'Help':
                             ###cp# Help asks for a second location, identifies its panel or control, then opens matching guidance.
@@ -4031,7 +3930,6 @@ def nemo_slice_zlev(config = 'amm7',
                             print(mouse_info['button'].name)
                             print('--------------------')
                             if mouse_info['button'].name == 'LEFT':
-
 
                                 # select the Help with ginput
                                 tmphelploc = plt.ginput(1)
@@ -4086,12 +3984,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                         elif but_name == 'Obs':
                             ###cp# Left-click selects a nearby observation; right-click changes visibility and QC/type filters.
-                            #print('      mouse info:  '  )
-                            #print(mouse_info)
-                            #print(mouse_info['button'])
-                            #print(mouse_info['button'].name)
-                            #print('--------------------')
-
+                           
                             if mouse_info['button'].name == 'LEFT':
 
                                 # predefine dictionaries
@@ -4108,14 +4001,8 @@ def nemo_slice_zlev(config = 'amm7',
                                 obs_jj = int(obs_jj)
                                 sel_xlocval, sel_ylocval = tmpobsloc[0][0],tmpobsloc[0][1]
                                 obs_ax = 0
-                                '''       
-                                # if fig zorder = 0      
-                                obs_ax,obs_ii,obs_jj,obs_ti,obs_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,tmpobsloc[0][0],tmpobsloc[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
-                                '''
                                 # if the main map axis is selected, continue,
                                 if obs_ax == 0:
-                                    #if True:
-                                    
                                     # extract lat and lon,
 
                                     obs_lon = sel_xlocval # lon_d[1][obs_jj,obs_ii]
