@@ -4018,213 +4018,6 @@ def nemo_slice_zlev(config = 'amm7',
                                         reload_hov = True
                                         reload_ts = True
 
-                                    # set some tmp dictionaries
-                                    #(obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
-                                    #    obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst, Fill = False)
-
-                                    #pdb.set_trace()
-                                    obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel = obs_load_selected_point(secdataset_proc, Dataset_lst, Obs_var_lst_sub, Obs_dat_dict, obs_lon, obs_lat)
-                                    """
-                                    tmpobs_dist_sel = {}
-                                    (tmpobs_z_sel,tmpobs_obs_sel,tmpobs_mod_sel,tmpobs_lon_sel,tmpobs_lat_sel,
-                                        tmpobs_stat_id_sel,tmpobs_stat_type_sel,tmpobs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst, Fill = False)
-
-                                    
-
-
-
-                                    # cycle through available Obs types
-                                    for ob_var in Obs_var_lst_sub:
-                                        tmpobs_z_sel[ob_var] = {}
-                                        tmpobs_obs_sel[ob_var] = {}
-                                        tmpobs_mod_sel[ob_var] = {}
-                                        tmpobs_lon_sel[ob_var] = {}
-                                        tmpobs_lat_sel[ob_var] = {}
-                                        tmpobs_dist_sel[ob_var] = {}
-
-                                        tmpobs_stat_id_sel[ob_var] = {}
-                                        tmpobs_stat_type_sel[ob_var] = {}
-                                        tmpobs_stat_time_sel[ob_var] = {}
-                                        # and data sets.
-                                        for tmp_datstr in Dataset_lst:
-
-                                            tmpobs_z_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            tmpobs_obs_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            tmpobs_mod_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            tmpobs_lon_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            tmpobs_lat_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            #pdb.set_trace()
-                                            tmpobs_stat_id_sel[ob_var][tmp_datstr] = ''
-                                            tmpobs_stat_type_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-                                            tmpobs_stat_time_sel[ob_var][tmp_datstr] = np.ma.zeros((1))*np.ma.masked
-
-                                            tmpobs_dist_sel[ob_var][tmp_datstr] = tmp_obs_obs_dist
-
-
-
-                                            if Obs_dat_dict[tmp_datstr][ob_var]['loaded']:
-                                                # extract Obs: lon, lat, z OBS, mod,, stations info 
-
-                                                tmpobsx = Obs_dat_dict[tmp_datstr][ob_var]['LONGITUDE']
-                                                tmpobsy = Obs_dat_dict[tmp_datstr][ob_var]['LATITUDE']
-                                                tmpobs_obs = Obs_dat_dict[tmp_datstr][ob_var]['OBS'][:] 
-                                                tmpobs_mod = Obs_dat_dict[tmp_datstr][ob_var]['MOD_HX'][:] 
-                                                tmpobs_z = Obs_dat_dict[tmp_datstr][ob_var]['DEPTH'][:] 
-                                                tmpobs_stat_id = Obs_dat_dict[tmp_datstr][ob_var]['STATION_IDENTIFIER'][:] 
-                                                tmpobs_stat_type = Obs_dat_dict[tmp_datstr][ob_var]['STATION_TYPE'][:] 
-                                                tmpobs_stat_time = Obs_dat_dict[tmp_datstr][ob_var]['JULD_datetime'][:] 
-                                                tmpobs_z = Obs_dat_dict[tmp_datstr][ob_var]['DEPTH'][:] 
-
-                                                # if Obs data is 2d data, reshape to match 3d profile data. 
-                                                if len(tmpobs_obs.shape) == 1:
-
-                                                    tmpobs_obs = tmpobs_obs.reshape(-1,1)
-                                                    tmpobs_mod = tmpobs_mod.reshape(-1,1)
-                                                    tmpobs_z = tmpobs_z.reshape(-1,1)
-                                                # find distance from selected point to all obs in this Obs type    
-                                                tmp_obs_dist = np.sqrt((tmpobsx - obs_lon)**2 +(tmpobsy - obs_lat)**2)
-                                            
-                                                # find the minimum value and index
-                                                tmp_obs_obs_dist = tmp_obs_dist.min()
-                                                tmp_obs_obs_ind = tmp_obs_dist.argmin()
-
-                                                #record the profile and distance for that Obs
-                                                tmpobs_z_sel[ob_var][tmp_datstr] = tmpobs_z[tmp_obs_obs_ind]
-                                                tmpobs_obs_sel[ob_var][tmp_datstr] = tmpobs_obs[tmp_obs_obs_ind]
-                                                tmpobs_mod_sel[ob_var][tmp_datstr] = tmpobs_mod[tmp_obs_obs_ind]
-                                                tmpobs_lon_sel[ob_var][tmp_datstr] = tmpobsx[tmp_obs_obs_ind]
-                                                tmpobs_lat_sel[ob_var][tmp_datstr] = tmpobsy[tmp_obs_obs_ind]
-                                                #pdb.set_trace()
-                                                tmpobs_stat_id_sel[ob_var][tmp_datstr] = tmpobs_stat_id[tmp_obs_obs_ind].strip()
-                                                tmpobs_stat_type_sel[ob_var][tmp_datstr] = tmpobs_stat_type[tmp_obs_obs_ind]
-                                                tmpobs_stat_time_sel[ob_var][tmp_datstr] = tmpobs_stat_time[tmp_obs_obs_ind]
-
-                                                tmpobs_dist_sel[ob_var][tmp_datstr] = tmp_obs_obs_dist
-                                    '''
-                                    obs_dist_sel_cf_dict = {}
-                                    obs_dist_sel_cf_size_lst = []
-                                    for tmp_datstr in Dataset_lst:
-                                        obs_dist_sel_cf_dict[tmp_datstr] = np.array([tmpobs_dist_sel[ob_var][tmp_datstr] for ob_var in Obs_var_lst_sub])
-                                        obs_dist_sel_cf_size_lst.append(obs_dist_sel_cf_dict[tmp_datstr].size)
-
-                                    for tmp_datstr in Dataset_lst:
-                                    
-                                        # put all distances into one array
-                                        obs_dist_sel_cf_mat = obs_dist_sel_cf_dict[tmp_datstr]
-                                        #obs_dist_sel_cf_dict = {}
-                                        #for tmp_datstr in Dataset_lst:obs_dist_sel_cf_dict[tmp_datstr] = np.array([tmpobs_dist_sel[ob_var][tmp_datstr] for ob_var in Obs_var_lst_sub])
-
-                                        #if (obs_dist_sel_cf_mat).size>0:
-                                        if (obs_dist_sel_cf_mat).size>0:
-                                            
-                                            # select the Obs Obs type closest to the selected point
-                                            sel_Obs_var = Obs_var_lst_sub[obs_dist_sel_cf_mat.argmin()]
-                                            
-                                            #select obs data from Obs type closest to the selected point
-                                            obs_z_sel[tmp_datstr] = tmpobs_z_sel[sel_Obs_var][tmp_datstr]
-                                            obs_obs_sel[tmp_datstr] = tmpobs_obs_sel[sel_Obs_var][tmp_datstr]
-                                            obs_mod_sel[tmp_datstr] = tmpobs_mod_sel[sel_Obs_var][tmp_datstr]
-                                            obs_lon_sel[tmp_datstr] = tmpobs_lon_sel[sel_Obs_var][tmp_datstr]
-                                            obs_lat_sel[tmp_datstr] = tmpobs_lat_sel[sel_Obs_var][tmp_datstr]
-
-                                            obs_stat_id_sel[tmp_datstr] = tmpobs_stat_id_sel[sel_Obs_var][tmp_datstr]
-                                            obs_stat_type_sel[tmp_datstr] = tmpobs_stat_type_sel[sel_Obs_var][tmp_datstr]
-                                            obs_stat_time_sel[tmp_datstr] = tmpobs_stat_time_sel[sel_Obs_var][tmp_datstr]
-                                        else:
-                                            obs_z_sel[tmp_datstr] = np.ma.masked
-                                            obs_obs_sel[tmp_datstr] = np.ma.masked
-                                            obs_mod_sel[tmp_datstr] = np.ma.masked
-                                            obs_lon_sel[tmp_datstr] = np.ma.masked
-                                            obs_lat_sel[tmp_datstr] = np.ma.masked
-
-                                            obs_stat_id_sel[tmp_datstr] = ''
-                                            obs_stat_type_sel[tmp_datstr] = None
-                                            obs_stat_time_sel[tmp_datstr] = ''
-                             
-
-                                    del(tmpobs_z_sel)
-                                    del(tmpobs_obs_sel)
-                                    del(tmpobs_mod_sel)
-                                    del(tmpobs_lon_sel)
-                                    del(tmpobs_lat_sel)
-                                    del(tmpobs_dist_sel)
-
-                                    del(tmpobs_stat_id_sel)
-                                    del(tmpobs_stat_type_sel)
-                                    del(tmpobs_stat_time_sel)
-
-
-                                            ## append this data to an array to help select x and y lims
-                                            #for tmp_datstr in Dataset_lst:
-                                            #    tmp_pf_ylim_dat = np.ma.append(np.array(tmp_py_ylim),obs_z_sel[tmp_datstr])
-                                            #    #tmp_pf_xlim_dat = np.ma.append(np.ma.append(np.array(pf_xlim),obs_mod_sel)[tmp_datstr],obs_obs_sel)
-                                            #    tmp_pf_xlim_dat = np.ma.append(np.ma.append(np.array(pf_xlim),obs_mod_sel[tmp_datstr]),obs_obs_sel[tmp_datstr])
-                                            
-                                        #else:
-                                    if (np.array(obs_dist_sel_cf_size_lst) == 0).all():
-                                        
-                                        (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
-                                            obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel) = obs_reset_sel(Dataset_lst)
-
-
-                                    '''
-                                    #if Obs_dat_dict[secdataset_proc][ob_var]['loaded']:
-                                    #pdb.set_trace()
-                                    # put all distances into one array
-                                    #obs_dist_sel_cf_mat = np.array([tmpobs_dist_sel[ob_var][secdataset_proc] for ob_var in Obs_var_lst_sub])
-                                    obs_dist_sel_cf_lst = []
-                                    for ob_var in Obs_var_lst_sub:
-                                        if Obs_dat_dict[secdataset_proc][ob_var]['loaded']:
-                                            obs_dist_sel_cf_lst.append(tmpobs_dist_sel[ob_var][secdataset_proc])
-                                        else:
-                                            obs_dist_sel_cf_lst.append(np.ma.masked)
-                                    obs_dist_sel_cf_mat = np.ma.array(obs_dist_sel_cf_lst)
-
-                                    #obs_dist_sel_cf_dict = {}
-                                    #for tmp_datstr in Dataset_lst:obs_dist_sel_cf_dict[tmp_datstr] = np.array([tmpobs_dist_sel[ob_var][tmp_datstr] for ob_var in Obs_var_lst_sub])
-
-                                    if ((obs_dist_sel_cf_mat).size>0) & (~obs_dist_sel_cf_mat.mask.any()):
-                                        
-                                        # select the Obs Obs type closest to the selected point
-                                        sel_Obs_var = Obs_var_lst_sub[obs_dist_sel_cf_mat.argmin()]
-                                        
-                                        #select obs data from Obs type closest to the selected point
-                                        obs_z_sel = tmpobs_z_sel[sel_Obs_var]
-                                        obs_obs_sel = tmpobs_obs_sel[sel_Obs_var]
-                                        obs_mod_sel = tmpobs_mod_sel[sel_Obs_var]
-                                        obs_lon_sel = tmpobs_lon_sel[sel_Obs_var]
-                                        obs_lat_sel = tmpobs_lat_sel[sel_Obs_var]
-
-                                        obs_stat_id_sel = tmpobs_stat_id_sel[sel_Obs_var]
-                                        obs_stat_type_sel = tmpobs_stat_type_sel[sel_Obs_var]
-                                        obs_stat_time_sel = tmpobs_stat_time_sel[sel_Obs_var]
-
-
-                                        del(tmpobs_z_sel)
-                                        del(tmpobs_obs_sel)
-                                        del(tmpobs_mod_sel)
-                                        del(tmpobs_lon_sel)
-                                        del(tmpobs_lat_sel)
-                                        del(tmpobs_dist_sel)
-
-                                        del(tmpobs_stat_id_sel)
-                                        del(tmpobs_stat_type_sel)
-                                        del(tmpobs_stat_time_sel)
-
-                                        '''
-                                        pdb.set_trace()
-                                        # append this data to an array to help select x and y lims
-                                        for tmp_datstr in Dataset_lst:
-                                            tmp_pf_ylim_dat = np.ma.append(np.array(tmp_py_ylim),obs_z_sel[tmp_datstr])
-                                            #tmp_pf_xlim_dat = np.ma.append(np.ma.append(np.array(pf_xlim),obs_mod_sel)[tmp_datstr],obs_obs_sel)
-                                            tmp_pf_xlim_dat = np.ma.append(np.ma.append(np.array(pf_xlim),obs_mod_sel[tmp_datstr]),obs_obs_sel[tmp_datstr])
-                                        '''
-                                        
-                                    else:
-                                        
-                                        (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
-                                            obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel) = obs_reset_sel(Dataset_lst)
-                                    """
                             elif mouse_info['button'].name == 'RIGHT':
 
                                 # Bring up a options window for Obs
@@ -4242,36 +4035,15 @@ def nemo_slice_zlev(config = 'amm7',
                                                  #'Obs_Type_TSargo','Obs_Type_TSships','Obs_Type_TSgliders','Obs_Type_TSother',
                                 
                                 
-                                '''
-                                obs_but_names = ['ProfT','SST_ins','SST_sat','ProfS','SLA','ChlA',
-                                                 'Hide_Obs','Edges','Loc','AbsAnom','Obs_show_with_diff_var',
-                                                 #'Obs_Type_TSargo','Obs_Type_TSships','Obs_Type_TSgliders','Obs_Type_TSother',
-                                                 'Obs_Type_T_argo','Obs_Type_T_ships','Obs_Type_T_gliders','Obs_Type_T_other',
-                                                 'Obs_Type_S_argo','Obs_Type_S_ships','Obs_Type_S_gliders','Obs_Type_S_other',
-                                                 'Obs_Type_SSTships','Obs_Type_SSTdrifter','Obs_Type_SSTmoored',
-                                                 'Close']
-                                '''
-                                
-                                
                                 # button switches  
                                 obs_but_sw = {}
                                 obs_but_sw['Hide_Obs'] = {'v':Obs_hide, 'T':'Show Obs','F': 'Hide Obs'}
-                                #obs_but_sw['Edges'] = {'v':Obs_hide, 'T':'Show Edges','F': 'Hide Edges'}
-                                #obs_but_sw['Loc'] = {'v':Obs_hide, 'T':"Don't Selected point",'F': 'Move Selected point'}
                                 obs_but_sw['Edges'] = {'v':Obs_hide_edges, 'T':'Show Edges','F': 'Hide Edges'}
                                 obs_but_sw['Loc'] = {'v':Obs_pair_loc, 'T':"Don't Selected point",'F': 'Move Selected point'}
                                 obs_but_sw['AbsAnom'] = {'v':Obs_AbsAnom, 'T':"Observed Values",'F': 'Model - Obs'}
                                 obs_but_sw['Obs_show_with_diff_var'] = {'v':Obs_Type_load_dict['show_with_diff_var'] , 'T':"No obs mixing",'F': 'Allow obs mixing'}
                                 obs_but_sw['Obs_excl_qc_prof'] = {'v':Obs_Type_load_dict['Obs_excl_qc_prof'] , 'T':"Obs_excl_qc_prof=T",'F': 'Obs_excl_qc_prof=F'}
                                 obs_but_sw['Obs_excl_qc_sat'] = {'v':Obs_Type_load_dict['Obs_excl_qc_sat'] , 'T':"Obs_excl_qc_sat=T",'F': 'Obs_excl_qc_sat=F'}
-                                #obs_but_sw['Obs_Type_argo'] = {'v':Obs_Type_argo, 'T':"Show Argo TS",'F': 'Hide Argo TS'}
-                                #obs_but_sw['Obs_Type_ships'] = {'v':Obs_Type_ships, 'T':"Show ships SST",'F': 'Hide ships SST'}
-                                #obs_but_sw['Obs_Type_drifter'] = {'v':Obs_Type_drifter, 'T':"Show drifter SST",'F': 'Hide drifter SST'}
-                                #obs_but_sw['Obs_Type_moored'] = {'v':Obs_Type_moored, 'T':"Show moored SST",'F': 'Hide moored SST'}
-                                #obs_but_sw['Obs_Type_TSargo'] = {'v':Obs_Type_load_dict['TS_argo'], 'T':"Show Argo TS",'F': 'Hide Argo TS'}
-                                #obs_but_sw['Obs_Type_TSships'] = {'v':Obs_Type_load_dict['TS_ships'], 'T':"Show Ships TS",'F': 'Hide Ships TS'}
-                                #obs_but_sw['Obs_Type_TSgliders'] = {'v':Obs_Type_load_dict['TS_gliders'], 'T':"Show Glider TS",'F': 'Hide Glider TS'}
-                                #obs_but_sw['Obs_Type_TSother'] = {'v':Obs_Type_load_dict['TS_other'], 'T':"Show Other TS",'F': 'Hide Other TS'}
                                 
                                 obs_but_sw['Obs_Type_T_argo'] = {'v':Obs_Type_load_dict['T_argo'], 'T':"Hide Argo T",'F': 'Show Argo T','T_col':'k','F_col':'0.5'}
                                 obs_but_sw['Obs_Type_T_ships'] = {'v':Obs_Type_load_dict['T_ships'], 'T':"Hide Ships T",'F': 'Show Ships T','T_col':'k','F_col':'0.5'}
@@ -4282,7 +4054,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 obs_but_sw['Obs_Type_S_gliders'] = {'v':Obs_Type_load_dict['S_gliders'], 'T':"Hide Glider S",'F': 'Show Glider S','T_col':'k','F_col':'0.5'}
                                 obs_but_sw['Obs_Type_S_other'] = {'v':Obs_Type_load_dict['S_other'], 'T':"Hide Other S",'F': 'Show Other S','T_col':'k','F_col':'0.5'}
                                 
-                                
                                 obs_but_sw['Obs_Type_SSTships'] = {'v':Obs_Type_load_dict['SST_ships'], 'T':"Hide ships SST",'F': 'Show ships SST','T_col':'k','F_col':'0.5'}
                                 obs_but_sw['Obs_Type_SSTdrifter'] = {'v':Obs_Type_load_dict['SST_drifter'], 'T':"Hide drifter SST",'F': 'Show drifter SST','T_col':'k','F_col':'0.5'}
                                 obs_but_sw['Obs_Type_SSTmoored'] = {'v':Obs_Type_load_dict['SST_moored'], 'T':"Hide moored SST",'F': 'Show moored SST','T_col':'k','F_col':'0.5'}
@@ -4292,7 +4063,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 # Add all obs types
                                 for ob_var in Obs_varlst:       obs_but_sw[ob_var] = {'v':Obs_vis_d['visible'][ob_var] , 'T':ob_var,'F': ob_var,'T_col':'k','F_col':'0.5'}
-                                #pdb.set_trace()
                                 obbut_sel = pop_up_opt_window(obs_but_names, opt_but_sw = obs_but_sw)
 
 
@@ -4312,15 +4082,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 if obbut_sel == 'Edges':    Obs_hide_edges = not Obs_hide_edges
                                 if obbut_sel == 'Loc':      Obs_pair_loc = not Obs_pair_loc
                                 if obbut_sel == 'AbsAnom':      Obs_AbsAnom = not Obs_AbsAnom
-                                #if obbut_sel == 'Obs_Type_argo':    Obs_Type_argo    = not Obs_Type_argo
-                                #if obbut_sel == 'Obs_Type_ships':   Obs_Type_ships   = not Obs_Type_ships
-                                #if obbut_sel == 'Obs_Type_drifter': Obs_Type_drifter = not Obs_Type_drifter
-                                #if obbut_sel == 'Obs_Type_moored':  Obs_Type_moored  = not Obs_Type_moored
-
-                                #if obbut_sel == 'Obs_Type_TSargo':    Obs_Type_load_dict['TS_argo']    = not Obs_Type_load_dict['TS_argo']
-                                #if obbut_sel == 'Obs_Type_TSships':    Obs_Type_load_dict['TS_ships']    = not Obs_Type_load_dict['TS_ships']
-                                #if obbut_sel == 'Obs_Type_TSgliders':    Obs_Type_load_dict['TS_gliders']    = not Obs_Type_load_dict['TS_gliders']
-                                #if obbut_sel == 'Obs_Type_TSother':    Obs_Type_load_dict['TS_other']    = not Obs_Type_load_dict['TS_other']
                                 if obbut_sel == 'Obs_Type_S_argo':    Obs_Type_load_dict['S_argo']    = not Obs_Type_load_dict['S_argo']
                                 if obbut_sel == 'Obs_Type_S_ships':    Obs_Type_load_dict['S_ships']    = not Obs_Type_load_dict['S_ships']
                                 if obbut_sel == 'Obs_Type_S_gliders':    Obs_Type_load_dict['S_gliders']    = not Obs_Type_load_dict['S_gliders']
@@ -4331,7 +4092,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 if obbut_sel == 'Obs_Type_T_gliders':    Obs_Type_load_dict['T_gliders']    = not Obs_Type_load_dict['T_gliders']
                                 if obbut_sel == 'Obs_Type_T_other':    Obs_Type_load_dict['T_other']    = not Obs_Type_load_dict['T_other']
                                 
-                            ###cp# Rebuild time-distance fields for the active secondary dataset before plotting both section directions.
+                                ###cp# Rebuild time-distance fields for the active secondary dataset before plotting both section directions.
                                 if obbut_sel == 'Obs_Type_SSTships':   Obs_Type_load_dict['SST_ships']    = not Obs_Type_load_dict['SST_ships']
                                 if obbut_sel == 'Obs_Type_SSTdrifter': Obs_Type_load_dict['SST_drifter']    = not Obs_Type_load_dict['SST_drifter']
                                 if obbut_sel == 'Obs_Type_SSTmoored':  Obs_Type_load_dict['SST_moored']    = not Obs_Type_load_dict['SST_moored']
@@ -4367,16 +4128,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 plt.subplots_adjust(top=0.90,bottom=0.05,left=0.05,right=1,hspace=0.25,wspace=0.6)
                                 axtd = [plt.subplot(211),plt.subplot(212)]
                                 paxtd = []
-                                #paxtd.append(axtd[0].pcolormesh(timdist_dat_dict['x']['t'], timdist_dat_dict['x']['x'],timdist_dat_dict['x'][secdataset_proc][:,0,:].T))
-                                #paxtd.append(axtd[1].pcolormesh(timdist_dat_dict['y']['t'], timdist_dat_dict['y']['x'],timdist_dat_dict['y'][secdataset_proc][:,0,:].T))
-                                '''
-                                if var_dim[var] == 4:
-                                    paxtd.append(axtd[0].pcolormesh(timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['data'][:,0,:].T))
-                                    paxtd.append(axtd[1].pcolormesh(timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['data'][:,0,:].T))
-                                elif var_dim[var] == 3:
-                                    paxtd.append(axtd[0].pcolormesh(timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['data'][:,:].T))
-                                    paxtd.append(axtd[1].pcolormesh(timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['data'][:,:].T))
-                                '''
+                             
                                 paxtd.append(axtd[0].pcolormesh(timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['x']['Sec Grid'][secdataset_proc]['data'][:,:].T))
                                 paxtd.append(axtd[1].pcolormesh(timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['t'], timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['x'],timdist_dat_dict['y']['Sec Grid'][secdataset_proc]['data'][:,:].T))
                                 plt.colorbar(paxtd[0], ax = axtd[0])
@@ -4454,11 +4206,6 @@ def nemo_slice_zlev(config = 'amm7',
                                                 plt.close(figtd)
 
 
-
-                            #except:
-                            #    print('time-distance plot failed')
-                            #    pdb.set_trace()
-                    
                         elif but_name == 'Xsect':
                             
                             xsect_secdataset_proc = secdataset_proc
@@ -4491,7 +4238,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     Dataset_lst, lon_d, lat_d
                                 )
                                 xs_pred_med_diag_gridspace_min = np.min([xs_pred_med_diag_gridspace_dict[tmp_datstr] for tmp_datstr in Dataset_lst])
-
 
 
                                 #Sample clicked lon/lat segments and calculate their cumulative distances.
@@ -4559,19 +4305,6 @@ def nemo_slice_zlev(config = 'amm7',
                                             print(xt1[-1])
                                             #pdb.set_trace()
 
-                                            '''
-                                            
-                                            for tmp_datstr in Dataset_lst:xsect_ind_raw_d[tmp_datstr] = {}
-                                            XYPOS_ind_extended_NN = False
-                                            for tmp_datstr in Dataset_lst:xsect_ind_raw_d[tmp_datstr]['jj_xypos'],xsect_ind_raw_d[tmp_datstr]['ii_xypos'] = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,xsect_psmast_lon_mat,xsect_psmast_lat_mat,XYPOS_ind_extended_NN = XYPOS_ind_extended_NN)
-                                            #
-                                            ax = [plt.subplot(2,1,1),plt.subplot(2,1,2)]
-                                            for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):ax[0].plot(xsect_ind_raw_d[tmp_datstr]['ii_xypos'],xsect_ind_raw_d[tmp_datstr]['jj_xypos'])
-                                            for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):ax[1].plot(lon_d[th_d_ind][xsect_ind_raw_d[tmp_datstr]['jj_xypos'],xsect_ind_raw_d[tmp_datstr]['ii_xypos']],lat_d[th_d_ind][xsect_ind_raw_d[tmp_datstr]['jj_xypos'],xsect_ind_raw_d[tmp_datstr]['ii_xypos']],)
-                                            plt.show()
-                                            
-                                            
-                                            '''
 
                                             for tmpxslon, tmpxslat,tmpxsdist in zip(xsect_psmast_lon_mat,xsect_psmast_lat_mat,xsect_psmast_dist_mat):
                                                 #pdb.set_trace()
@@ -4608,51 +4341,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                     
                                     print('Xsect: raw index pnts time: %s'%(xt1[-1][1] - xt1[0][1]))
-                                    #pdb.set_trace()
-                                    '''
-                                    xsect_ind_xypos_d = {}
-                                    for tmp_datstr in Dataset_lst:xsect_ind_xypos_d[tmp_datstr] = {}
-                                    for tmp_datstr in Dataset_lst:xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii'], xsect_ind_xypos_d[tmp_datstr]['valid'] = ind_from_lon_lat(tmp_datstr,configd,xypos_dict, lon_d,lat_d, thd,rot_dict,xsect_psmast_lon_mat,xsect_psmast_lat_mat, XYPOS_ind_extended_NN = True, verbose = True)
-
-                                    for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['lon'] = lon_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                    for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['lat'] = lat_d[th_d_ind][xsect_ind_xypos_d[tmp_datstr]['jj'], xsect_ind_xypos_d[tmp_datstr]['ii']]
-                                    for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['dist'] = xsect_psmast_dist_mat
-                                            datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):xsect_ind_xypos_d[tmp_datstr]['dist'] = xsect_psmast_dist_mat
-                                            
-                                    plt.plot(xsect_ii_pnt_mat,xsect_jj_pnt_mat, lw = 0.25)
-                                    plt.plot(xsect_ii_pnt_mat,np.ma.array(xsect_jj_pnt_mat, mask = xsect_valid_pnt_mat == False), lw = 2.25)
-                                    plt.show()
-                                    
-                                    
-                                    ax = [plt.subplot(2,2,1),plt.subplot(2,2,2),plt.subplot(2,2,3),plt.subplot(2,2,4)]
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(xsect_ind_raw_d[tmp_datstr]['ii'],xsect_ind_raw_d[tmp_datstr]['jj'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(xsect_ind_raw_d[tmp_datstr]['lon'],xsect_ind_raw_d[tmp_datstr]['lat'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(np.ma.array(xsect_ind_raw_d[tmp_datstr]['ii'],mask = np.array(xsect_ind_raw_d[tmp_datstr]['valid']) == False),xsect_ind_raw_d[tmp_datstr]['jj'], lw = 2)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(np.ma.array(xsect_ind_raw_d[tmp_datstr]['lon'],mask = np.array(xsect_ind_raw_d[tmp_datstr]['valid']) == False),xsect_ind_raw_d[tmp_datstr]['lat'], lw = 2)
-                                    for tmp_datstr in Dataset_lst:ax[2].plot(xsect_ind_xypos_d[tmp_datstr]['ii'],xsect_ind_xypos_d[tmp_datstr]['jj'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[3].plot(xsect_ind_xypos_d[tmp_datstr]['lon'],xsect_ind_xypos_d[tmp_datstr]['lat'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[2].plot(np.ma.array(xsect_ind_xypos_d[tmp_datstr]['ii'],mask = np.array(xsect_ind_xypos_d[tmp_datstr]['valid']) == False),xsect_ind_xypos_d[tmp_datstr]['jj'], lw = 2)
-                                    for tmp_datstr in Dataset_lst:ax[3].plot(np.ma.array(xsect_ind_xypos_d[tmp_datstr]['lon'],mask = np.array(xsect_ind_xypos_d[tmp_datstr]['valid']) == False),xsect_ind_xypos_d[tmp_datstr]['lat'], lw = 2)
-                                    plt.show()
-
-                                    
-                                    '''
-
-                                    
-                                    #print('remove repeats')
-
-                                    '''
-                                    ax = [plt.subplot(2,1,1),plt.subplot(2,1,2)]
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(xsect_ind_raw_d[tmp_datstr]['ii'],xsect_ind_raw_d[tmp_datstr]['jj'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(xsect_ind_raw_d[tmp_datstr]['lon'],xsect_ind_raw_d[tmp_datstr]['lat'], lw = 0.5)
-                                    for tmp_datstr in Dataset_lst:ax[0].plot(np.ma.array(xsect_ind_raw_d[tmp_datstr]['ii'],mask = np.array(xsect_ind_raw_d[tmp_datstr]['valid']) == False),xsect_ind_raw_d[tmp_datstr]['jj'], lw = 2)
-                                    for tmp_datstr in Dataset_lst:ax[1].plot(np.ma.array(xsect_ind_raw_d[tmp_datstr]['lon'],mask = np.array(xsect_ind_raw_d[tmp_datstr]['valid']) == False),xsect_ind_raw_d[tmp_datstr]['lat'], lw = 2)
-                                    plt.show()
-
-
-                                    '''
-                                    #pdb.set_trace()
-
                                     #nxsect_psmast
                                     #############################################################
                                     # Keep the first sample in each consecutive run of identical grid cells.
@@ -4662,12 +4350,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     for tmp_datstr in Dataset_lst:
                                         print('Xsect ind: number of index pnts selected of %s: %i'%(tmp_datstr,len(xsect_ind_d[tmp_datstr]['ii'])))
 
-                                    '''
-                                    plt.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat)
-                                    plt.plot(np.array(xsectloc_lst)[:,0],np.array(xsectloc_lst)[:,1],'+')
-                                    plt.plot(np.append(xsect_psmast_lon_mat[::xs_n_step],xsect_psmast_lon_mat[-1]),np.append(xsect_psmast_lat_mat[::xs_n_step],xsect_psmast_lat_mat[-1]),'x')
-                                    plt.show()
-                                    '''
 
                                     ###################
                                     #map to required output:
@@ -4707,7 +4389,6 @@ def nemo_slice_zlev(config = 'amm7',
                                             xsect_ii_pnt_lst.append(tmpxsect_ii)
                                             xsect_jj_pnt_lst.append(tmpxsect_jj)
                                             
-
                                         
                                         xsect_jjii_npnt = len(xsect_ii_pnt_lst)
 
@@ -4742,10 +4423,6 @@ def nemo_slice_zlev(config = 'amm7',
                                                 xsect_ax_pnt_d[th_d_ind].append(tmpxsect_ax)
                                                 xsect_ii_pnt_d[th_d_ind].append(tmpxsect_ii)
                                                 xsect_jj_pnt_d[th_d_ind].append(tmpxsect_jj)
-                                                #xsect_lon_pnt_d[th_d_ind].append(tmpxsectloc[0])
-                                                #xsect_lat_pnt_d[th_d_ind].append(tmpxsectloc[1])
-
-
                                     
 
                                         del(xsect_ii_pnt_d)
@@ -4791,7 +4468,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
                                       
-
                                         tmpnlat, tmpnlon = domsize[th_d_ind] # lat_d[th_d_ind].shape
                                         tmp_xsect_valid_ind = []
                                         xsect_valid_ind_lst = []
@@ -4877,16 +4553,6 @@ def nemo_slice_zlev(config = 'amm7',
                             xs1 = datetime.now()
                             print('Xsect: indices processed: %s'%(xs1 - xs0))
 
-                            '''
-
-                            plt.plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat, '0.5')
-                            plt.plot(np.array(xsectloc_lst)[:,0],np.array(xsectloc_lst)[:,1],'+')
-                            plt.plot(np.append(xsect_psmast_lon_mat[::xs_n_step],xsect_psmast_lon_mat[-1]),np.append(xsect_psmast_lat_mat[::xs_n_step],xsect_psmast_lat_mat[-1]),'x')
-                            
-                            for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):plt.plot(xsect_lon_dict[tmp_datstr],xsect_lat_dict[tmp_datstr], lw = 0.5)
-                            for tmp_datstr,th_d_ind, in zip(Dataset_lst,[1,2,3]):plt.plot(np.ma.array(xsect_lon_dict[tmp_datstr], mask = xsect_valid_ind_dict[tmp_datstr] == False),xsect_lat_dict[tmp_datstr])                                
-                            plt.show()
-                            '''
                             xs_map_ax_lst = [ax[0].plot(xsect_lon_pnt_lst,xsect_lat_pnt_lst,'r.')]
                             xs_map_ax_lst.append(ax[0].plot(xsect_psmast_lon_mat,xsect_psmast_lat_mat,'r-'))
 
@@ -4987,12 +4653,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     if figxs is not None:
                                         if plt.fignum_exists(figxs.number):
                                             plt.close(figxs)
-                                ##import time            
-                                #figxs_exists = plt.fignum_exists(figxs.number)
-                                #while figxs_exists:
-                                #    time.sleep(0.5)
-                                #    figxs_exists = plt.fignum_exists(figxs.number)
-
                             
                             for xs_map_ax in xs_map_ax_lst:
                                 rem_loc = xs_map_ax.pop(0)
@@ -5002,9 +4662,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                             figxs.canvas.draw()
                             figxs.canvas.flush_events()
-                            #plt.figure(fig.figure)
-                            #plt.sca(clickax)
-
 
                         elif but_name == 'TS Diag':
                             if figts is not None:
@@ -5024,9 +4681,6 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 tmp_s_mat,tmp_t_mat = np.meshgrid(tmp_s_arr,tmp_t_arr)
                                 tmp_rho_mat = sw_dens(tmp_t_mat,tmp_s_mat)
-
-
-
                                 
                                 tmp_T_data = {}
                                 tmp_S_data = {}
@@ -5044,9 +4698,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     tmp_mld2[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
                                     tmp_sigma_density_data[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
 
-
-                                    th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
-
+                                    th_d_ind = int(tmp_datstr[8:]) 
 
                                     if (configd[th_d_ind] == configd[1])| (tmp_datstr== Dataset_lst[0]):
                                         tmp_T_data[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'][ti,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,jj,ii].load())
@@ -5131,11 +4783,6 @@ def nemo_slice_zlev(config = 'amm7',
                                 figts.savefig(TSfig_out_name + '.png')
                                 figts.show()
 
-
-
-                                #except:
-                                #    print('TS Diag error')
-                                #    pdb.set_trace()
                         elif but_name == 'Clim: Zoom': 
                             if mouse_info['button'].name == 'MIDDLE':
                                 clim = None
@@ -5188,12 +4835,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     tide_harm_d['tide_ii'] = tide_harm_d['n_tide']-1
 
 
-                            #if var in tide_harm_d['tide_var']:
-                            #    func_but_text_han['TideHarm'].set_color('k')
-                            #else:
-                            #    func_but_text_han['TideHarm'].set_color('0.5')
                             ###cp# Advance the lead-time file index and refresh time-dependent panels.
-                            #print("button press tide_harm_d['tide_ii']",tide_harm_d['tide_ii'])
                             func_but_text_han['TideHarm'].set_text('Tide: %s'%tide_harm_d['const'][tide_harm_d['tide_ii']])
                             data_inst = None
                             reload_map = True
@@ -5221,7 +4863,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     plt.close(figfc)
                                 
 
-                            #pdb.set_trace()
                             if button_press:
                                 secondary_fig = True
 
@@ -5244,9 +4885,6 @@ def nemo_slice_zlev(config = 'amm7',
 
 
                                 for fcst_ldi in range(nldi):
-                                    
-                                    #fsct_hov_dat = reload_hov_data_comb(var,var_d[1]['mat'],var_grid['Dataset 1'],var_d['d'],fcst_ldi, thd,time_datetime, ii,jj,iijj_ind,nz,ntime, grid_dict,lon_d,lat_d,xarr_dict,do_mask_dict, load_second_files,Dataset_lst,configd)
-                                    #fsct_hov_dat = reload_hov_data_comb_time(var,var_d[1]['mat'],var_grid['Dataset 1'],var_d['d'],fcst_ldi, thd,time_datetime, ii,jj,iijj_ind,nz,ntime, grid_dict,lon_d,lat_d,xarr_dict,do_mask_dict, load_second_files,Dataset_lst,configd)
                                     fsct_hov_dat = reload_hov_data_comb_time(var,var_d[1]['mat'],var_grid,var_dim,var_d['d'],fcst_ldi, thd,time_datetime, time_d,ii,jj,iijj_ind,nz,ntime, grid_dict,lon_d,lat_d,xarr_dict,do_mask_dict, load_second_files,Dataset_lst,configd)
                                     
                                     for tmp_datstr in Dataset_lst:
@@ -5262,18 +4900,12 @@ def nemo_slice_zlev(config = 'amm7',
                                     fsct_ts_x[fcst_ldi] = fsct_ts_dat['x'] + timedelta(hours = ld_time_offset[fcst_ldi])
                                 print('Extracted forecast data:',datetime.now(), datetime.now() - fcdata_start)
 
-
-                                
-
-                                    
                                 figfc_lab_str = '%s forecast diagram for \n%s'%(nice_varname_dict[var],lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0])
-
 
                                 if var_dim[var] == 4:  
                                     figfc_lab_str = '%s (%s) forecast diagram\nfor %s'%(nice_varname_dict[var],nice_lev,lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0])
                                 elif var_dim[var] == 3:
                                     figfc_lab_str = '%s forecast diagram\nfor %s'%(nice_varname_dict[var],lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0])
-
 
 
                                 figfc = plt.figure()
@@ -5290,7 +4922,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     plt.subplots_adjust(top=0.825,bottom=0.11,left=0.125,right=0.9,hspace=0.2,wspace=0.6) 
                                     axfc.append(plt.subplot(1,1,1)) 
 
-
                                 axfc[0].plot(fsct_ts_x,fsct_ts_dat_dict['Dataset 1'][:,:], '0.5' )                   
                                 axfc[0].plot(fsct_ts_x[0,:],fsct_ts_dat_dict['Dataset 1'][0,:],'ro' )            
                                 axfc[0].plot(fsct_ts_x[-1,:],fsct_ts_dat_dict['Dataset 1'][-1,:],'x', color = '0.5')
@@ -5302,9 +4933,6 @@ def nemo_slice_zlev(config = 'amm7',
                                     axfc[1].plot(fsct_ts_x[-1,:],fsct_ts_dat_dict['Dataset 2'][-1,:],'x', color = '0.5')
                                     axfc[1].set_title(dataset_lab_d['Dataset 2'])
                                 figfc.show()
-
-                            #pdb.set_trace()
-                            ###cp# Toggle a color range centered on zero for fields where positive and negative anomalies matter equally.
 
                         elif but_name == 'Clim: pair':
                             if clim_pair:
@@ -5318,8 +4946,6 @@ def nemo_slice_zlev(config = 'amm7',
                             if clim_sym_but == 0:
                                 clim_sym_but = 1
                                 func_but_text_han['Clim: sym'].set_color('r')
-                                #curr_cmap = scnd_cmap
-                                #clim_sym_but_norm_val = clim_sym
                                 clim_sym = True
                                 
                             elif clim_sym_but == 1:
@@ -5327,12 +4953,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 func_but_text_han['Clim: sym'].set_color('k')
                                 
                                 
-                            ###cp# Toggle Hovmöller/time panels and mark their data for reload when they are enabled.
-                                #curr_cmap = base_cmap
-                                #func_but_text_han['ColScl'].set_text('Col: Linear')
-                                #col_scl = 0
-                                #clim_sym = clim_sym_but_norm_val
-                                
+                                ###cp# Toggle Hovmöller/time panels and mark their data for reload when they are enabled.
                                 clim_sym = False
 
 
