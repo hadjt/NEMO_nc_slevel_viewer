@@ -223,8 +223,9 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
     # Debugging and performance
     parser.add_argument('--verbose_debugging', type=str, required=False, help = 'True/False. Print debugging statements. default False')
-    parser.add_argument('--do_timer', type=str, required=False, help = 'True/False. Print timings. default False')
-    parser.add_argument('--do_memory', type=str, required=False, help = 'True/False. Print memory use. default False')
+    parser.add_argument('--do_timer', type=str, required=False, help = 'True/False. Print stage timings and write a CSV timing log (see --timer_csv). default False')
+    parser.add_argument('--do_memory', type=str, required=False, help = 'True/False. As do_timer, plus memory use (implies do_timer). default False')
+    parser.add_argument('--timer_csv', type=str, required=False, default=None, help = 'CSV file for the per-stage timing log (used when do_timer/do_memory are True). default NEMO_viewer_timing_<timestamp>.csv')
 
     parser.add_argument('--do_ensemble', type=str, required=False, help = 'True/False. Enable ensemble statistics for supported inputs. default False')
 

@@ -13,6 +13,7 @@ import time
 import argparse
 import textwrap
 import psutil
+from NEMO_nc_slevel_viewer_lib_timing import TimingLog,snapshot_state,infer_trigger,sub_enable,sub_drain
 
 from scipy.interpolate import griddata
 
@@ -126,7 +127,7 @@ def nemo_slice_zlev(config = 'amm7',
     trim_extra_files = False,
     vis_curr = -1, vis_curr_meth = 'barb',
     resample_freq = None,
-    verbose_debugging = False,do_timer = True,do_memory = True,do_ensemble = False,
+    verbose_debugging = False,do_timer = True,do_memory = True,timer_csv = None,do_ensemble = False,
     Obs_dict = None, Obs_reloadmeth = 2,Obs_hide = False,
     Obs_hide_edges = None, Obs_pair_loc = None, Obs_AbsAnom = None,
     Obs_anom_clim = None,Obs_Type_load_dict = None,Obs_show_with_diff_var = None, 
@@ -828,24 +829,10 @@ def nemo_slice_zlev(config = 'amm7',
 
                 # if you're going to load all obs all the time, 
                 # don't show them all
-                #if Obs_Type_load_dict['show_with_diff_var']:
-                #    Obs_Type_load_dict[tmp_Obs_Type_load] = False
-                #else:
-                #    Obs_Type_load_dict[tmp_Obs_Type_load] = True
 
                 Obs_Type_load_dict[tmp_Obs_Type_load] = True
                     
     
-    
-        '''
-        Obs_Type_load_dict['TS_argo'] = True
-        Obs_Type_load_dict['TS_ships'] = True
-        Obs_Type_load_dict['TS_gliders'] = True
-        Obs_Type_load_dict['TS_other'] = True
-        Obs_Type_load_dict['SST_ships'] = True
-        Obs_Type_load_dict['SST_drifter'] = True
-        Obs_Type_load_dict['SST_moored'] = True
-        '''
         
 
         #Available Obs data types
@@ -1103,6 +1090,7 @@ def nemo_slice_zlev(config = 'amm7',
     #   mode_label_d gives the text drawn on each button.
     #   mode is 'Click' (stopped, waiting for a click) or 'Loop' (playing in direction loop_dir: +1 or -1).
     # Time transport buttons, in display order: first, loop back, step back, stop, step forward, loop forward, last
+    # |< << < [] > >> >|
     mode_name_lst = ['Time: first','Time: back','Time: step back','Time: stop','Time: step fwd','Time: fwd','Time: last']
     mode_label_d = {'Time: first':'|◀','Time: back':'◀◀','Time: step back':'◀','Time: stop':'■','Time: step fwd':'▶','Time: fwd':'▶▶','Time: last':'▶|'}
     loop_dir = 1
@@ -1899,6 +1887,9 @@ def nemo_slice_zlev(config = 'amm7',
 
     timer_lst = []
     init_timer_lst = []
+    prev_timer_state = None
+    sub_enable(do_timer,do_memory)
+    timing_log = None
     if verbose_debugging:
         do_timer = True
 
@@ -1921,6 +1912,13 @@ def nemo_slice_zlev(config = 'amm7',
         if do_timer: timer_lst.append(('Start loop',datetime.now()))
         
         if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
+
+        if do_timer:
+            if timing_log is None: timing_log = TimingLog(timer_csv)
+            cur_timer_state = snapshot_state(locals())
+            timer_trigger = infer_trigger(prev_timer_state,cur_timer_state)
+            prev_timer_state = cur_timer_state
+            timer_reload_flags = ''.join(str(int(bool(f))) for f in (reload_map,reload_ew,reload_ns,reload_hov,reload_ts))
 
         if True: 
             # extract plotting data (when needed), and subtract off difference files if necessary.
@@ -2244,6 +2242,7 @@ def nemo_slice_zlev(config = 'amm7',
                 if do_memory & do_timer: timer_lst.append(('Deleted map_dat_dict',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
                 
                 map_dat_dict = reload_map_data_comb(var,z_meth,zz,zi, data_inst,var_dim, interp1d_ZwgtT,grid_dict,lon_d[1],lat_d[1],regrid_params,regrid_meth,thd,configd,Dataset_lst, use_xarray_gdept = use_xarray_gdept,Sec_regrid = Sec_regrid)
+                if do_timer: timer_lst.extend(sub_drain())
                 reload_map = False
                 
                 if do_memory & do_timer: timer_lst.append(('Reloaded map_dat_dict',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
@@ -2282,6 +2281,7 @@ def nemo_slice_zlev(config = 'amm7',
                     
                     map_dat_dict_U = reload_map_data_comb(tmp_var_U,z_meth,zz,zi, data_inst_U,var_dim, interp1d_ZwgtT,grid_dict,lon_d[1],lat_d[1],regrid_params,regrid_meth,thd,configd,Dataset_lst, use_xarray_gdept = use_xarray_gdept,Sec_regrid = Sec_regrid)
                     map_dat_dict_V = reload_map_data_comb(tmp_var_V,z_meth,zz,zi, data_inst_V,var_dim, interp1d_ZwgtT,grid_dict,lon_d[1],lat_d[1],regrid_params,regrid_meth,thd,configd,Dataset_lst, use_xarray_gdept = use_xarray_gdept,Sec_regrid = Sec_regrid)
+                    if do_timer: sub_drain()
               
                     if do_memory & do_timer: timer_lst.append(('Reloaded map_dat_dict_U&V',datetime.now(),psutil.Process(os.getpid()).memory_info().rss/1024/1024,))
                     
@@ -3377,7 +3377,12 @@ def nemo_slice_zlev(config = 'amm7',
                 if verbose_debugging: print()
 
                 print('Button Press - End: %s'%(timer_lst[-1][1] - timer_lst[1][1]))
+                print('Trigger: %s'%timer_trigger)
                 if verbose_debugging: print()
+
+                timing_log.record(timer_lst,timer_trigger,
+                    reload_flags=timer_reload_flags,
+                    grid_shape='x'.join(str(n) for n in np.shape(lon_d[1])),ntime=ntime)
 
 
             if do_timer: timer_lst = []
@@ -5797,7 +5802,7 @@ def main():
             Obs_Type_load_dict = Obs_Type_load_dict,Obs_show_with_diff_var = argparse_bool_dict['Obs_show_with_diff_var'],
             tide_harm_d = tide_harm_d,
             fig_dir = args.fig_dir, fig_lab = args.fig_lab,fig_cutout = argparse_bool_dict['fig_cutout'],
-            verbose_debugging = argparse_bool_dict['verbose_debugging'],do_timer = argparse_bool_dict['do_timer'],do_memory = argparse_bool_dict['do_memory'],
+            verbose_debugging = argparse_bool_dict['verbose_debugging'],do_timer = argparse_bool_dict['do_timer'],do_memory = argparse_bool_dict['do_memory'],timer_csv = args.timer_csv,
             do_ensemble = argparse_bool_dict['do_ensemble'],do_mask = argparse_bool_dict['do_mask'],
             use_xarray_gdept = argparse_bool_dict['use_xarray_gdept'],
             force_dim_d = force_dim_d_in,xarr_rename_master_dict=xarr_rename_master_dict,EOS_d = EOS_d,gr_1st = gr_1st,

@@ -22,6 +22,7 @@ comp = 'linux'
 if computername in ['xcel00','xcfl00']: comp = 'hpc'
 
 from scipy.interpolate import griddata
+from NEMO_nc_slevel_viewer_lib_timing import sub_mark
 
 
 RotNPole_lon = 177.5
@@ -484,6 +485,7 @@ def reload_map_data_comb_2d(data_inst,regrid_params,regrid_meth,thd,configd,Data
 
 
     
+    sub_mark('2d: select + regrid all datasets')
     return map_dat_dict
 
 
@@ -531,6 +533,7 @@ def reload_map_data_comb_zmeth_ss_3d(data_inst,regrid_params,regrid_meth,thd,con
         #pdb.set_trace()
 
 
+    sub_mark('ss: select + regrid all datasets')
     return map_dat_dict
 
 
@@ -667,6 +670,7 @@ def reload_map_data_comb_zmeth_nb_df_zm_3d(z_meth, data_inst,grid_dict,regrid_pa
             elif z_meth == 'zd': map_dat_dict[tmp_datstr + '_Sec_regrid'] = map_dat_zd_2
             elif z_meth == 'zs': map_dat_dict[tmp_datstr + '_Sec_regrid'] = map_dat_zs_2
         
+    sub_mark('nb/df/zm: select + regrid all datasets')
     return map_dat_dict
 
 
@@ -721,12 +725,15 @@ def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,reg
 
     if zz not in interp1d_ZwgtT['Dataset 1'].keys():
         interp1d_ZwgtT['Dataset 1'][zz] = interp1dmat_create_weight(grid_dict['Dataset 1']['gdept'],zz,use_xarray_gdept = use_xarray_gdept)
+    sub_mark('zslice Dataset 1: interp weights')
 
 
     map_dat_3d_1 = np.ma.masked_invalid(data_inst['Dataset 1'].copy())
+    sub_mark('zslice Dataset 1: copy + mask 3D')
 
 
     map_dat_dict['Dataset 1'] =  interp1dmat_wgt(np.ma.masked_invalid(map_dat_3d_1),interp1d_ZwgtT['Dataset 1'][zz])
+    sub_mark('zslice Dataset 1: vertical interp')
 
     #if load_2nd_files:
     #    map_dat_3d_2 = np.ma.masked_invalid(data_inst['Dataset 2'])
@@ -737,14 +744,18 @@ def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,reg
     
     for tmp_datstr in Dataset_lst_secondary:
         map_dat_3d_2 = np.ma.masked_invalid(data_inst[tmp_datstr].copy())
+        sub_mark('zslice %s: copy + mask 3D'%tmp_datstr)
         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
     
         if zz not in interp1d_ZwgtT[tmp_datstr].keys(): 
             interp1d_ZwgtT[tmp_datstr][zz] = interp1dmat_create_weight(grid_dict[tmp_datstr]['gdept'],zz,use_xarray_gdept = use_xarray_gdept)
+        sub_mark('zslice %s: interp weights'%tmp_datstr)
         #pdb.set_trace()
         tmp_map_data = interp1dmat_wgt(np.ma.masked_invalid(map_dat_3d_2),interp1d_ZwgtT[tmp_datstr][zz])
+        sub_mark('zslice %s: vertical interp'%tmp_datstr)
         #pdb.set_trace()
         map_dat_dict[tmp_datstr] = np.ma.masked_invalid(regrid_2nd(regrid_params[tmp_datstr],regrid_meth,thd,configd,th_d_ind,tmp_map_data))
+        sub_mark('zslice %s: regrid_2nd'%tmp_datstr)
         if Sec_regrid: map_dat_dict[tmp_datstr + '_Sec_regrid'] = tmp_map_data
        
 
@@ -798,6 +809,7 @@ def reload_map_data_comb_zmeth_zindex(data_inst,zi,regrid_params,regrid_meth,thd
         if Sec_regrid: map_dat_dict[tmp_datstr + '_Sec_regrid'] = tmp_map_data
 
 
+    sub_mark('z_index: select + regrid all datasets')
     return map_dat_dict
 
 
