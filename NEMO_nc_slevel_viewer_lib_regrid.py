@@ -728,12 +728,13 @@ def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,reg
     sub_mark('zslice Dataset 1: interp weights')
 
 
-    map_dat_3d_1 = np.ma.masked_invalid(data_inst['Dataset 1'].copy())
-    sub_mark('zslice Dataset 1: copy + mask 3D')
+    # interp1dmat_wgt only reads the two levels around zz, so mask the 2D result, rather than copying and masking the whole 3D array
+    map_dat_3d_1 = np.ma.asanyarray(data_inst['Dataset 1'])
+    sub_mark('zslice Dataset 1: wrap 3D')
 
 
-    map_dat_dict['Dataset 1'] =  interp1dmat_wgt(np.ma.masked_invalid(map_dat_3d_1),interp1d_ZwgtT['Dataset 1'][zz])
-    sub_mark('zslice Dataset 1: vertical interp')
+    map_dat_dict['Dataset 1'] =  np.ma.masked_invalid(interp1dmat_wgt(map_dat_3d_1,interp1d_ZwgtT['Dataset 1'][zz]))
+    sub_mark('zslice Dataset 1: vertical interp + mask 2D')
 
     #if load_2nd_files:
     #    map_dat_3d_2 = np.ma.masked_invalid(data_inst['Dataset 2'])
@@ -743,16 +744,16 @@ def reload_map_data_comb_zmeth_zslice(zz, data_inst,interp1d_ZwgtT,grid_dict,reg
 
     
     for tmp_datstr in Dataset_lst_secondary:
-        map_dat_3d_2 = np.ma.masked_invalid(data_inst[tmp_datstr].copy())
-        sub_mark('zslice %s: copy + mask 3D'%tmp_datstr)
+        map_dat_3d_2 = np.ma.asanyarray(data_inst[tmp_datstr])
+        sub_mark('zslice %s: wrap 3D'%tmp_datstr)
         th_d_ind = int(tmp_datstr[8:]) # int(tmp_datstr[-1])
     
         if zz not in interp1d_ZwgtT[tmp_datstr].keys(): 
             interp1d_ZwgtT[tmp_datstr][zz] = interp1dmat_create_weight(grid_dict[tmp_datstr]['gdept'],zz,use_xarray_gdept = use_xarray_gdept)
         sub_mark('zslice %s: interp weights'%tmp_datstr)
         #pdb.set_trace()
-        tmp_map_data = interp1dmat_wgt(np.ma.masked_invalid(map_dat_3d_2),interp1d_ZwgtT[tmp_datstr][zz])
-        sub_mark('zslice %s: vertical interp'%tmp_datstr)
+        tmp_map_data = np.ma.masked_invalid(interp1dmat_wgt(map_dat_3d_2,interp1d_ZwgtT[tmp_datstr][zz]))
+        sub_mark('zslice %s: vertical interp + mask 2D'%tmp_datstr)
         #pdb.set_trace()
         map_dat_dict[tmp_datstr] = np.ma.masked_invalid(regrid_2nd(regrid_params[tmp_datstr],regrid_meth,thd,configd,th_d_ind,tmp_map_data))
         sub_mark('zslice %s: regrid_2nd'%tmp_datstr)
@@ -1214,9 +1215,11 @@ def regrid_2nd(regrid_params_in,regrid_meth,thd,configd,th_d_ind,dat_in): #):
             # Bilinear Interpolation            ~0.2sec
 
             dat_in_selected_corners =  dat_in[NWS_amm_bl_jj_ind_out ,NWS_amm_bl_ii_ind_out ].copy()
-            NWS_amm_wgt_out.mask = NWS_amm_wgt_out.mask | dat_in_selected_corners.mask
+            # use a local masked copy of the weights: assigning to NWS_amm_wgt_out.mask would change the stored regrid_params,
+            # accumulating the masks of every previous call (e.g. deep levels masking shelf points at shallower levels)
+            wgt_out = np.ma.array(NWS_amm_wgt_out.data, mask = NWS_amm_wgt_out.mask | dat_in_selected_corners.mask)
 
-            dat_out = (dat_in_selected_corners*NWS_amm_wgt_out).sum(axis = 0)/(NWS_amm_wgt_out).sum(axis = 0)
+            dat_out = (dat_in_selected_corners*wgt_out).sum(axis = 0)/(wgt_out).sum(axis = 0)
             
 
         else:
