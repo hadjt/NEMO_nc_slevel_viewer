@@ -1890,8 +1890,23 @@ def nemo_slice_zlev(config = 'amm7',
     prev_timer_state = None
     sub_enable(do_timer,do_memory)
     timing_log = None
+    timer_action = 'startup'
     if verbose_debugging:
         do_timer = True
+
+    def timed_user_wait(label, func, *args, **kwargs):
+        if do_timer:
+            mark = ('User wait: %s start' % label, datetime.now())
+            if do_memory:
+                mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
+            timer_lst.append(mark)
+        result = func(*args, **kwargs)
+        if do_timer:
+            mark = ('User wait: %s end' % label, datetime.now())
+            if do_memory:
+                mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
+            timer_lst.append(mark)
+        return result
 
     init_timer.append((datetime.now(),'Starting While Loop'))
    
@@ -3380,7 +3395,7 @@ def nemo_slice_zlev(config = 'amm7',
                 print('Trigger: %s'%timer_trigger)
                 if verbose_debugging: print()
 
-                timing_log.record(timer_lst,timer_trigger,
+                timing_log.record(timer_lst,timer_trigger,action=timer_action,
                     reload_flags=timer_reload_flags,
                     grid_shape='x'.join(str(n) for n in np.shape(lon_d[1])),ntime=ntime)
 
@@ -3389,6 +3404,7 @@ def nemo_slice_zlev(config = 'amm7',
 
             if do_timer: timer_lst.append(('Timer reset',datetime.now()))
             if do_memory & do_timer: timer_lst[-1]= timer_lst[-1] + (psutil.Process(os.getpid()).memory_info().rss/1024/1024,)
+            timer_action = 'redraw'
             
             #await click with ginput
             if verbose_debugging: print('Waiting for button press', datetime.now())
@@ -3462,7 +3478,7 @@ def nemo_slice_zlev(config = 'amm7',
                     # the click that exited Loop is already in mouse_info, so use it instead of waiting for another
                     if not exit_click:
                         buttonpress = True
-                        while buttonpress: buttonpress = plt.waitforbuttonpress()
+                        while buttonpress: buttonpress = timed_user_wait('button press', plt.waitforbuttonpress)
                     tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                    
 
@@ -3622,6 +3638,7 @@ def nemo_slice_zlev(config = 'amm7',
 
             ###cp# Update only dependent views for the clicked panel: map, section, depth, and time have different reload needs.
             if sel_ax == 0:               
+                timer_action = 'map click'
                 ii = sel_ii
                 jj = sel_jj
                 # and reload slices, and hovmuller/time series
@@ -3705,6 +3722,7 @@ def nemo_slice_zlev(config = 'amm7',
                     if (clii >= but_pos_x0) & (clii <= but_pos_x1) & (cljj >= but_pos_y0) & (cljj <= but_pos_y1):
                         is_in_axes = True
                         if but_name in var_but_mat:
+                            timer_action = 'variable: %s' % but_name
                             var = but_name
 
                             func_but_text_han['waiting'].set_text('Waiting:\n' + but_name)
@@ -3761,6 +3779,7 @@ def nemo_slice_zlev(config = 'amm7',
                     but_pos_x0,but_pos_x1,but_pos_y0,but_pos_y1 = func_but_extent[but_name]
                     if (clii >= but_pos_x0) & (clii <= but_pos_x1) & (cljj >= but_pos_y0) & (cljj <= but_pos_y1):
                         is_in_axes = True
+                        timer_action = 'button: %s' % but_name
                         print('but_name:',but_name)
                         zoom_corner_point = True
 
@@ -3792,7 +3811,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 plt.sca(clickax)
                                 buttonpress = True
-                                while buttonpress: buttonpress = plt.waitforbuttonpress()
+                                while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress)
                                 tmpzoom0 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                 del(buttonpress)
 
@@ -3820,7 +3839,7 @@ def nemo_slice_zlev(config = 'amm7',
                                             if verbose_debugging: print('Canvas drawn and flushed', datetime.now())
 
                                     buttonpress = True
-                                    while buttonpress: buttonpress = plt.waitforbuttonpress()
+                                    while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress)
                                     tmpzoom1 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                     del(buttonpress)
 
@@ -3937,7 +3956,7 @@ def nemo_slice_zlev(config = 'amm7',
                             if mouse_info['button'].name == 'LEFT':
 
                                 # select the Help with ginput
-                                tmphelploc = plt.ginput(1)
+                                tmphelploc = timed_user_wait('help point selection', plt.ginput, 1)
 
                                 # convert to the nearest model grid box                            
                                 helploc_ii, helploc_jj, = tmphelploc[0][0],tmphelploc[0][1]
@@ -3997,7 +4016,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
                                     obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
                                 # select the observation with ginput
-                                tmpobsloc = plt.ginput(1)
+                                tmpobsloc = timed_user_wait('observation point selection', plt.ginput, 1)
 
                                 # convert to the nearest model grid box
                                 # if fig zorder = -5
@@ -4178,7 +4197,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     while close_tdax == False:
 
                                         # get click location
-                                        tmptdbutloc = plt.ginput(1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
+                                        tmptdbutloc = timed_user_wait('time-depth window click', plt.ginput, 1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
                                                 
                                         #pdb.set_trace()
                                         if len(tmptdbutloc)!=1:
@@ -4227,7 +4246,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 tmp_xsect_jjii_npnt = 0
                                 while tmp_xsect_jjii_npnt<2:
-                                    xsectloc_lst = plt.ginput(-1)
+                                    xsectloc_lst = timed_user_wait('cross-section points', plt.ginput, -1)
                                     tmp_xsect_jjii_npnt = len(xsectloc_lst)
                                     if tmp_xsect_jjii_npnt<2:
                                         print('Xsect: you must select at least 2 points. You have selected %i points'%tmp_xsect_jjii_npnt)
@@ -4628,7 +4647,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 while close_xsax == False:
 
                                     # get click location
-                                    tmpxsbutloc = plt.ginput(1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
+                                    tmpxsbutloc = timed_user_wait('cross-section window click', plt.ginput, 1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
                                             
                                     #pdb.set_trace()
                                     if len(tmpxsbutloc)!=1:
@@ -4802,7 +4821,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 #flush canvas
                                 fig.canvas.flush_events()
-                                tmpczoom = plt.ginput(2)
+                                tmpczoom = timed_user_wait('colour-limit points', plt.ginput, 2)
                                 clim = np.array([tmpczoom[0][1],tmpczoom[1][1]])
                                 clim.sort()
 

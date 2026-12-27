@@ -503,17 +503,22 @@ positional input and for each additional grid. Then map the dimensions with
                               keyword needed. Costs about 5 ms per redraw.
           --timer_csv FILE    name of the CSV log. Default
                               NEMO_viewer_timing_<date_time>.csv in the current directory.
-        Each CSV row is one stage of one redraw: iteration, trigger, stage_from, stage_to,
+        Each CSV row is one stage of one redraw: iteration, trigger, action, stage_from, stage_to,
         stage_type, seconds, rss_mb, d_rss_mb, peak_rss_mb, reload_flags (map, ew, ns,
         hov, ts), grid_shape and ntime.
         The trigger names the state that changed since the previous redraw (var, ti, zz,
         ii, jj, ldi, xlim/ylim shown as zoom, secdataset_proc, z_meth, regrid_meth,
         Sec_regrid, Time_Diff, do_mask), or 'redraw_only'. 'wait' stages are time spent
-        waiting for input and are excluded from the summary.
+        waiting for input and are excluded from the summary. The action column identifies
+        a clicked variable/button or a map click, and explicit wait stages identify Zoom,
+        Help, observations, cross-sections and secondary-window clicks separately from
+        computation and drawing.
         The long 'Reloaded map_dat_dict' stage is split into sub-stages (copy and mask of
         the 3D data, interpolation weights, vertical interpolation, regridding).
         A summary per trigger and stage (median, p95, max, memory change) is printed
-        when the viewer is closed.
+        when the viewer is closed and written to a companion CSV named
+        FILE_summary.csv. It is kept separate from the per-stage log so both files
+        retain a consistent column layout.
 
 Boolean options are passed with a value, for example `--clim_sym True` or
 `--clim_sym False`; they are not bare switches. True/False is case-insensitive,

@@ -62,13 +62,15 @@ class TimingLog:
     for user input, so it is logged with stage_type 'wait' and excluded from totals.
     """
 
-    header = ['iteration', 'trigger', 'stage_from', 'stage_to', 'stage_type', 'seconds',
+    header = ['iteration', 'trigger', 'action', 'stage_from', 'stage_to', 'stage_type', 'seconds',
               'rss_mb', 'd_rss_mb', 'peak_rss_mb', 'reload_flags', 'grid_shape', 'ntime']
 
     def __init__(self, path=None):
         if path is None:
             path = 'NEMO_viewer_timing_%s.csv' % datetime.now().strftime('%Y%m%d_%H%M%S')
         self.path = path
+        root, ext = os.path.splitext(path)
+        self.summary_path = root + '_summary' + (ext or '.csv')
         self.iteration = 0
         self._fh = open(path, 'w', newline='')
         self._writer = csv.writer(self._fh)
@@ -77,8 +79,9 @@ class TimingLog:
         self._rows = []
         atexit.register(self.close)
         print('Timing log: %s' % os.path.abspath(path))
+        print('Timing summary: %s' % os.path.abspath(self.summary_path))
 
-    def record(self, timer_lst, trigger, reload_flags='', grid_shape='', ntime=''):
+    def record(self, timer_lst, trigger, action='', reload_flags='', grid_shape='', ntime=''):
         self.iteration += 1
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # kB on Linux
         for i in range(1, len(timer_lst)):
@@ -86,8 +89,11 @@ class TimingLog:
             secs = (cur[1] - prev[1]).total_seconds()
             rss = cur[2] if len(cur) > 2 else ''
             d_rss = (cur[2] - prev[2]) if (len(cur) > 2 and len(prev) > 2) else ''
-            stage_type = 'wait' if (prev[0] == 'Timer reset' and cur[0] == 'Start loop') else 'work'
-            row = [self.iteration, trigger, prev[0], cur[0], stage_type, '%.6f' % secs,
+            explicit_wait = (prev[0].startswith('User wait: ') and prev[0].endswith(' start')
+                             and cur[0].startswith('User wait: ') and cur[0].endswith(' end'))
+            stage_type = 'wait' if (explicit_wait
+                                    or (prev[0] == 'Timer reset' and cur[0] == 'Button pressed')) else 'work'
+            row = [self.iteration, trigger, action, prev[0], cur[0], stage_type, '%.6f' % secs,
                    rss if rss == '' else '%.1f' % rss, d_rss if d_rss == '' else '%.1f' % d_rss,
                    '%.1f' % peak, reload_flags, grid_shape, ntime]
             self._writer.writerow(row)
@@ -111,15 +117,26 @@ class TimingLog:
         by_iter_total = defaultdict(list)
         for it, tot in by_iter.items():
             by_iter_total[iter_trig[it]].append(tot)
+        summary_rows = []
         print('\n==== Timing summary (%s) ====' % self.path)
         print('%-28s %5s %9s %9s' % ('trigger (per redraw)', 'n', 'mean(s)', 'max(s)'))
         for trig, vals in sorted(by_iter_total.items()):
+            summary_rows.append(['trigger', trig, '', len(vals), '%.6f' % np.mean(vals),
+                                 '', '', '%.6f' % np.max(vals), ''])
             print('%-28s %5d %9.3f %9.3f' % (trig[:28], len(vals), np.mean(vals), np.max(vals)))
         print('\n%-28s %-32s %5s %9s %9s %9s %9s' % ('trigger', 'stage', 'n', 'median', 'p95', 'max', 'dMB(med)'))
         for (trig, stage), vals in sorted(by_stage.items(), key=lambda kv: -np.sum(kv[1])):
             m = np.median(mem[(trig, stage)]) if mem[(trig, stage)] else float('nan')
+            summary_rows.append(['stage', trig, stage, len(vals), '',
+                                 '%.6f' % np.median(vals), '%.6f' % np.percentile(vals, 95),
+                                 '%.6f' % np.max(vals), '' if np.isnan(m) else '%.1f' % m])
             print('%-28s %-32s %5d %9.3f %9.3f %9.3f %9.1f' % (trig[:28], stage[:32], len(vals), np.median(vals),
                                                                 np.percentile(vals, 95), np.max(vals), m))
+        with open(self.summary_path, 'w', newline='') as fh:
+            writer = csv.writer(fh)
+            writer.writerow(['summary_type', 'trigger', 'stage', 'n', 'mean_seconds',
+                             'median_seconds', 'p95_seconds', 'max_seconds', 'median_d_rss_mb'])
+            writer.writerows(summary_rows)
 
     def close(self):
         if self._fh.closed:
