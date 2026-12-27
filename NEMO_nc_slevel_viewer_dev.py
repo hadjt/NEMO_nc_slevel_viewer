@@ -2557,6 +2557,10 @@ def nemo_slice_zlev(config = 'amm7',
                     pdy = int(np.ceil(((ns_slice_dict['x']>cur_ylim[0]) &(ns_slice_dict['x']<cur_ylim[1]) ).sum()/pxy))
                 if pdx <1: pdx = 1
                 if pdy <1: pdy = 1
+                # Zoomed limits must not increase the number of cells passed to Matplotlib
+                # above the configured full-domain pixel budget.
+                pdx = max(pdx,int(np.ceil(map_dat.shape[1]/pxy)))
+                pdy = max(pdy,int(np.ceil(map_dat.shape[0]/pxy)))
                 print('Subsampling pixels (for pxy=%i): pdx = %i; pdy = %i'%(pxy,pdx,pdy))
 
             if verbose_debugging: print("Do pcolormesh for ii = %i,jj = %i,ti = %i,zz = %i, var = '%s'"%(ii,jj, ti, zz,var), datetime.now())
