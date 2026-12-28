@@ -6,7 +6,7 @@ and plot NEMO netCDF files. The current parser is in
 NEMO_nc_slevel_viewer_lib_argument_processing.py. For the parser's option
 list and interactive help, run:
 
-    python NEMO_nc_slevel_viewer_dev.py --help
+    python NEMO_nc_slevel_viewer.py --help
 
 The viewer uses an interactive Matplotlib interface. Start with a simple
 command, then add options as needed.
@@ -15,7 +15,7 @@ command, then add options as needed.
 1. Basic invocation
 -------------------
 
-    python NEMO_nc_slevel_viewer_dev.py CONFIG "FILE_PATTERN"
+    python NEMO_nc_slevel_viewer.py CONFIG "FILE_PATTERN"
 
 Required positional arguments:
 
@@ -28,7 +28,7 @@ Required positional arguments:
         File path or quoted wildcard pattern for Dataset 1's first grid.
         For example:
 
-            python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run_*/grid_T.nc"
+            python NEMO_nc_slevel_viewer.py amm7 "/data/run_*/grid_T.nc"
 
 Quote wildcard patterns. The viewer expands and sorts the file matches.
 Configuration CSV files contain paths to mesh and vertical-coordinate data;
@@ -47,7 +47,7 @@ Repeat --files to add grid files. Each instance has three values:
 
 For example, load T, U and V grids:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run_*/grid_T.nc" \
+    python NEMO_nc_slevel_viewer.py amm7 "/data/run_*/grid_T.nc" \
         --files 1 U "/data/run_*/grid_U.nc" \
         --files 1 V "/data/run_*/grid_V.nc"
 
@@ -55,25 +55,25 @@ Shortcut: use a wildcard in the grid letter, and the viewer sorts the files
 into grids itself. The letter is read from the file name (grid_T.nc or gridT.nc,
 grids T, U, V and W), and U, V and W files are added to the dataset:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run_*/grid_?.nc"
+    python NEMO_nc_slevel_viewer.py amm7 "/data/run_*/grid_?.nc"
 
 This works for every dataset, and each pattern is read separately, so datasets
 can use different name formats:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/amm7/*grid_?.nc" \
+    python NEMO_nc_slevel_viewer.py amm7 "/data/amm7/*grid_?.nc" \
         --files 2 T "/data/amm15/*grid?.nc" --configs 2 amm15
 
 Auto-detected grids are reported at start up ("Auto-detected Dataset 1 grid U").
 For datasets 2 and above the grid can be left out, and defaults to T:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/run1/*grid[TUVW]*" \
+    python NEMO_nc_slevel_viewer.py amm7 "/data/run1/*grid[TUVW]*" \
         --files 2 "/data/run2/*grid[TUVW]*"
 Files with no grid letter stay in the grid you named, and a grid given
 explicitly with --files replaces an auto-detected one.
 
 To compare AMM7 and AMM15:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 "/data/amm7/run_*/grid_T.nc" \
+    python NEMO_nc_slevel_viewer.py amm7 "/data/amm7/run_*/grid_T.nc" \
         --files 1 U "/data/amm7/run_*/grid_U.nc" \
         --files 2 T "/data/amm15/run_*/grid_T.nc" \
         --files 2 U "/data/amm15/run_*/grid_U.nc" \
@@ -170,7 +170,7 @@ dimensions (see section 5).
 
             used as, for example:
 
-                python NEMO_nc_slevel_viewer_dev.py orca12 \
+                python NEMO_nc_slevel_viewer.py orca12 \
                     "/data/orca12/run_*/grid_T.nc" \
                     --th 1 cutx0 3000 --th 1 cutx1 3715 \
                     --th 1 cuty0 2500 --th 1 cuty1 3200
@@ -178,7 +178,7 @@ dimensions (see section 5).
         To find cut-out indices from an input file's coordinates and its
         configured mesh, use --find_cutout:
 
-                python NEMO_nc_slevel_viewer_dev.py balmfcorig \
+                python NEMO_nc_slevel_viewer.py balmfcorig \
                     "/data/baltic/BAL-NEMO_PHY-2026122500.nc" --find_cutout
 
         This opt-in mode checks every dataset, using its own first input file
@@ -212,7 +212,7 @@ dimensions (see section 5).
 Increment files sometimes have no usable time metadata. For first-dataset
 increment input, select the increment grid explicitly:
 
-    python NEMO_nc_slevel_viewer_dev.py amm7 \
+    python NEMO_nc_slevel_viewer.py amm7 \
         "/data/run_*/amm7vx.increments_01.daym2.nc" \
         --gr_1st I
 
@@ -256,7 +256,7 @@ If one netCDF file contains more than one grid, pass that same file as the
 positional input and for each additional grid. Then map the dimensions with
 --forced_dim:
 
-    python NEMO_nc_slevel_viewer_dev.py BALMFCORIG "/data/NS01_SURF.nc" \
+    python NEMO_nc_slevel_viewer.py BALMFCORIG "/data/NS01_SURF.nc" \
         --files 1 U "/data/NS01_SURF.nc" \
         --files 1 V "/data/NS01_SURF.nc" \
         --files 1 Ti "/data/NS01_SURF.nc" \
@@ -373,7 +373,7 @@ positional input and for each additional grid. Then map the dimensions with
         dataset is displayed (not a difference), and the dataset buttons
         change which one is drawn on top:
 
-            python NEMO_nc_slevel_viewer_dev.py nws "/data/nws/*.nc" \
+            python NEMO_nc_slevel_viewer.py nws "/data/nws/*.nc" \
                 --configs 2 bal --configs 3 ibi \
                 --files 2 T "/data/bal/*.nc" \
                 --files 3 T "/data/ibi/*.nc" \
@@ -458,7 +458,7 @@ positional input and for each additional grid. Then map the dimensions with
         profiles are shown with the model profile at the selected point.
         Example, AMM7 against its operational feedback files:
 
-            python NEMO_nc_slevel_viewer_dev.py amm7 "$AMM7_T" \
+            python NEMO_nc_slevel_viewer.py amm7 "$AMM7_T" \
                 --files 1 U "$AMM7_U" --files 1 V "$AMM7_V" \
                 --th 1 pxy 500 --ti 0 --fig_dir . --datlabs 1 OS46 \
                 --Obs_dict 1 ProfT "$FBK/profb_fdbk.nc" \
@@ -536,6 +536,6 @@ internal defaults.
 * For multi-dataset comparisons, check file counts, ordering and time coverage.
 * Ensure the chosen configuration CSV points to locally available mesh and
   vertical-coordinate files.
-* Run `python NEMO_nc_slevel_viewer_dev.py --help` for the options shipped
+* Run `python NEMO_nc_slevel_viewer.py --help` for the options shipped
   with your checked-out version. The appended interactive-help text still
   contains some legacy examples; use this guide for current command syntax.
