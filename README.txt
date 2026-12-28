@@ -8,6 +8,22 @@ The main code is in NEMO_nc_slevel_viewer.py, the only real entry point (edit th
 NEMO_nc_slevel_viewer_dev.py is a thin wrapper kept for old scripts, aliases and imports.
 NEMO_nc_slevel_viewer_lib.py is a library, containing most of the functions.
 
+Code layout (research/development software)
+-------------------------------------------
+NEMO_nc_slevel_viewer.py                   main(): parses arguments, then nemo_slice_zlev() builds the figure and runs
+                                           the interactive loop (load data -> regrid/slice -> plot -> wait for click/key).
+NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules below, so old imports keep working.
+  lib_argument_processing                  command line options and config (NEMO_nc_slevel_viewer_config_*.csv) handling.
+  lib_nc_io / lib_data_loading             opening netCDF files, variable and dimension lookup, loading time slices.
+  lib_grid_coordinates                     grid/coordinate helpers, thinning indices, lon/lat <-> i/j.
+  lib_regrid                               depth interpolation (zslice), Dataset 2 -> Dataset 1 regridding, gradients.
+  lib_xsect                                cross-sections and Hovmoller-style panels.
+  lib_physics, lib_ensemble, lib_observations   derived variables, ensemble statistics, observation overlays.
+  lib_plotting_ui                          matplotlib figure layout, buttons and event handling.
+  lib_timing                               --do_timer / --do_memory CSV timing and memory log (see COMMAND_LINE_GUIDE.txt).
+Tests: module load scitools && PYTHONPATH=. python tests/test_regrid.py   (likewise the other tests/test_*.py).
+Rule of thumb: stored regrid weights and cached arrays must never be modified in place; copy first.
+
 When running at the command line, at the very least, you need to give the configuration your using 
 (AMM7, AMM15, CO9p2, ORCA12, ORCA025) and some NEMO NC files. 
 
