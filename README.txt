@@ -6,8 +6,6 @@ NEMO_nc_slevel_viewer readme
 Thanks you for downloading NEMO_nc_slevel_viewer!
 The main code is in NEMO_nc_slevel_viewer.py, the only real entry point (edit that file).
 NEMO_nc_slevel_viewer_dev.py is a thin wrapper kept for old scripts, aliases and imports.
-(kept as a thin wrapper for old scripts and imports). NEMO_nc_slevel_viewer.py is the
-only real entry point; edit that file.
 NEMO_nc_slevel_viewer_lib.py is a library, containing most of the functions.
 
 When running at the command line, at the very least, you need to give the configuration your using 
