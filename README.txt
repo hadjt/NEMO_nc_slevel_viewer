@@ -7,7 +7,8 @@ Thanks you for downloading NEMO_nc_slevel_viewer!
 
 
 The main code is in the NEMO_nc_slevel_viewer.py, with NEMO_nc_slevel_viewer_dev.py being a development branch 
-(likely to be the same on github). 
+(likely to be the same on github). Currently the two files are identical; NEMO_nc_slevel_viewer.py is the
+canonical entry point, so when editing one, copy it to the other.
 NEMO_nc_slevel_viewer_lib.py is a library, containing most of the functions.
 
 When running at the command line, at the very least, you need to give the configuration your using 
