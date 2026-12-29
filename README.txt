@@ -20,6 +20,8 @@ NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules belo
   lib_xsect                                cross-sections and Hovmoller-style panels.
   lib_physics, lib_ensemble, lib_observations   derived variables, ensemble statistics, observation overlays.
   lib_plotting_ui                          matplotlib figure layout, buttons and event handling.
+                                           indices_from_ginput_ax converts figure clicks into panel/grid/time/depth selections.
+                                           Its grid dictionaries and time coordinates are passed explicitly by the main loop.
   lib_timing                               --do_timer / --do_memory CSV timing and memory log (see COMMAND_LINE_GUIDE.txt).
 Tests: module load scitools && PYTHONPATH=. python tests/test_regrid.py   (likewise the other tests/test_*.py).
 Rule of thumb: stored regrid weights and cached arrays must never be modified in place; copy first.

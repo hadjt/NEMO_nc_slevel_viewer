@@ -23,6 +23,11 @@ if computername in ['xcel00','xcfl00']: comp = 'hpc'
 
 from scipy.interpolate import griddata
 
+try:
+    from .NEMO_nc_slevel_viewer_lib_grid_coordinates import ind_from_lon_lat
+except ImportError:
+    from NEMO_nc_slevel_viewer_lib_grid_coordinates import ind_from_lon_lat
+
 
 RotNPole_lon = 177.5
 RotNPole_lat = 37.5
@@ -30,6 +35,101 @@ RotSPole_lon = RotNPole_lon-180
 RotSPole_lat = RotNPole_lat*-1
 NP_coor = np.array([RotNPole_lon,RotNPole_lat])
 SP_coor = np.array([RotSPole_lon,RotSPole_lat])
+
+
+def indices_from_ginput_ax(ax,clii,cljj,thd,ew_line_x = None,ew_line_y = None,ns_line_x = None,ns_line_y = None,
+                          *,configd,xypos_dict,lon_d,lat_d,rot_dict,domsize,time_datetime_since_1970):
+
+
+    '''
+    ginput doesn't tell you which subplot you are clicking, only the position within that subplot.
+    we need which axis is clicked as well as the cooridinates within that axis
+    
+    we therefore trick ginput to give use figure coordinate (with a dummy, invisible full figure size subplot
+    in front of everything, and then use this function to turn those coordinates into the coordinates within the 
+    the subplot, and the which axis/subplot it is ax,
+
+    NB   indices_from_ginput_ax hard coded to return indices for Dataset 1.
+        because uses configd[1], and lon_d[1]
+
+    '''
+    sel_ii,sel_jj,sel_ti ,sel_zz = None,None,None,None
+    sel_ax = None
+    xlocval, ylocval  = None, None
+    for ai,tmpax in enumerate(ax): # ai = 0; tmpax = ax[ai]
+        tmppos =  tmpax.get_position()
+        # was click within extent
+        if (clii >= tmppos.x0) & (clii <= tmppos.x1) & (cljj >= tmppos.y0) & (cljj <= tmppos.y1):
+            sel_ax = ai
+
+            #convert figure coordinate of click, into location with the axes, using data coordinates
+            clxlim = np.array(tmpax.get_xlim())
+            clylim = np.array(tmpax.get_ylim())
+            normxloc = (clii - tmppos.x0 ) / (tmppos.x1 - tmppos.x0)
+            normyloc = (cljj - tmppos.y0 ) / (tmppos.y1 - tmppos.y0)
+            #xlocval = normxloc*clxlim.ptp() + clxlim.min()
+            #ylocval = normyloc*clylim.ptp() + clylim.min()
+            xlocval = normxloc*np.ptp(clxlim) + clxlim.min()
+            ylocval = normyloc*np.ptp(clylim) + clylim.min()
+
+            # what do the local coordiantes of the click mean in terms of the data to plot.
+            # if on the map, or the slices, need to covert from lon and lat to ii and jj, which is complex for amm15.
+            # if in map, covert lon lat to ii,jj
+            if ai == 0:
+                loni,latj= xlocval,ylocval
+
+                #print(sel_ii,sel_jj)
+                
+                sel_jj,sel_ii,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,loni,latj)
+
+                if (sel_ii<0)|(sel_jj<0):
+                    pdb.set_trace()
+                if (sel_ii>=domsize[1][1]):
+                    sel_ii=domsize[1][1]-1
+                if (sel_jj>=domsize[1][0]):
+                    sel_jj=domsize[1][0]-1
+                if (sel_jj<0):sel_jj=0
+                if (sel_ii<0):sel_ii=0
+                if (sel_jj<0):sel_jj=0
+                # and reload slices, and hovmuller/time series
+
+            elif ai in [1]: 
+                # if in ew slice, change ns slice, and hov/time series
+                loni= xlocval
+                sel_ii = (np.abs(ew_line_x - loni)).argmin()
+
+                sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
+                
+                
+            elif ai in [2]:
+                # if in ns slice, change ew slice, and hov/time series
+                latj= xlocval
+                sel_jj = (np.abs(ns_line_y - latj)).argmin()
+                sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
+
+            elif ai in [3]:
+                # if in hov/time series, change map, and slices
+
+                # re calculate depth values, as y scale reversed, 
+                #sel_zz = int( (1-normyloc)*clylim.ptp() + clylim.min() )
+                sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
+                #pdb.set_trace()
+
+
+            elif ai in [4]:
+                # if in hov/time series, change map, and slices
+                sel_ti = np.abs(xlocval - time_datetime_since_1970).argmin()
+                
+            elif ai in [5]:
+                #print('No action for Profiles axes')
+                sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
+            else:
+                print('clicked in another axes??')
+                return
+                pdb.set_trace()
+
+
+    return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval
 
 
 def scale_color_map(base_cmap):

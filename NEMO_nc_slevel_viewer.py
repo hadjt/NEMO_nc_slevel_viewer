@@ -44,7 +44,7 @@ from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
-from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
 from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
@@ -1501,101 +1501,6 @@ def nemo_slice_zlev(config = 'amm7',
 
     if verbose_debugging: print('Create inner functions', datetime.now())
     init_timer.append((datetime.now(),'Create inner functions'))
-
-
-    def indices_from_ginput_ax(ax,clii,cljj,thd,ew_line_x = None,ew_line_y = None,ns_line_x = None,ns_line_y = None):
-
-
-        '''
-        ginput doesn't tell you which subplot you are clicking, only the position within that subplot.
-        we need which axis is clicked as well as the cooridinates within that axis
-        
-        we therefore trick ginput to give use figure coordinate (with a dummy, invisible full figure size subplot
-        in front of everything, and then use this function to turn those coordinates into the coordinates within the 
-        the subplot, and the which axis/subplot it is ax,
-
-        NB   indices_from_ginput_ax hard coded to return indices for Dataset 1.
-            because uses configd[1], and lon_d[1]
-
-        '''
-        sel_ii,sel_jj,sel_ti ,sel_zz = None,None,None,None
-        sel_ax = None
-        xlocval, ylocval  = None, None
-        for ai,tmpax in enumerate(ax): # ai = 0; tmpax = ax[ai]
-            tmppos =  tmpax.get_position()
-            # was click within extent
-            if (clii >= tmppos.x0) & (clii <= tmppos.x1) & (cljj >= tmppos.y0) & (cljj <= tmppos.y1):
-                sel_ax = ai
-
-                #convert figure coordinate of click, into location with the axes, using data coordinates
-                clxlim = np.array(tmpax.get_xlim())
-                clylim = np.array(tmpax.get_ylim())
-                normxloc = (clii - tmppos.x0 ) / (tmppos.x1 - tmppos.x0)
-                normyloc = (cljj - tmppos.y0 ) / (tmppos.y1 - tmppos.y0)
-                #xlocval = normxloc*clxlim.ptp() + clxlim.min()
-                #ylocval = normyloc*clylim.ptp() + clylim.min()
-                xlocval = normxloc*np.ptp(clxlim) + clxlim.min()
-                ylocval = normyloc*np.ptp(clylim) + clylim.min()
-
-                # what do the local coordiantes of the click mean in terms of the data to plot.
-                # if on the map, or the slices, need to covert from lon and lat to ii and jj, which is complex for amm15.
-                # if in map, covert lon lat to ii,jj
-                if ai == 0:
-                    loni,latj= xlocval,ylocval
-
-                    #print(sel_ii,sel_jj)
-                    
-                    sel_jj,sel_ii,__ = ind_from_lon_lat('Dataset 1',configd,xypos_dict, lon_d,lat_d, thd,rot_dict,loni,latj)
-
-                    if (sel_ii<0)|(sel_jj<0):
-                        pdb.set_trace()
-                    if (sel_ii>=domsize[1][1]):
-                        sel_ii=domsize[1][1]-1
-                    if (sel_jj>=domsize[1][0]):
-                        sel_jj=domsize[1][0]-1
-                    if (sel_jj<0):sel_jj=0
-                    if (sel_ii<0):sel_ii=0
-                    if (sel_jj<0):sel_jj=0
-                    # and reload slices, and hovmuller/time series
-
-                elif ai in [1]: 
-                    # if in ew slice, change ns slice, and hov/time series
-                    loni= xlocval
-                    sel_ii = (np.abs(ew_line_x - loni)).argmin()
-
-                    sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
-                    
-                    
-                elif ai in [2]:
-                    # if in ns slice, change ew slice, and hov/time series
-                    latj= xlocval
-                    sel_jj = (np.abs(ns_line_y - latj)).argmin()
-                    sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
-
-                elif ai in [3]:
-                    # if in hov/time series, change map, and slices
-
-                    # re calculate depth values, as y scale reversed, 
-                    #sel_zz = int( (1-normyloc)*clylim.ptp() + clylim.min() )
-                    sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
-                    #pdb.set_trace()
-
-
-                elif ai in [4]:
-                    # if in hov/time series, change map, and slices
-                    sel_ti = np.abs(xlocval - time_datetime_since_1970).argmin()
-                    
-                elif ai in [5]:
-                    #print('No action for Profiles axes')
-                    sel_zz = int( (1-normyloc)*np.ptp(clylim) + clylim.min() )
-                else:
-                    print('clicked in another axes??')
-                    return
-                    pdb.set_trace()
-
-
-        return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval
-
 
 
     ###cp# Save the current view and a command-line recipe, temporarily hiding interactive controls.
@@ -3627,7 +3532,8 @@ def nemo_slice_zlev(config = 'amm7',
             is_in_axes = False
             
             # convert the mouse click into data indices, and report which axes was clicked
-            sel_ax,sel_ii,sel_jj,sel_ti,sel_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,clii,cljj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
+            sel_ax,sel_ii,sel_jj,sel_ti,sel_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,clii,cljj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii],
+                configd=configd,xypos_dict=xypos_dict,lon_d=lon_d,lat_d=lat_d,rot_dict=rot_dict,domsize=domsize,time_datetime_since_1970=time_datetime_since_1970)
                             
             if verbose_debugging: print("selected sel_ax = %s,sel_ii = %s,sel_jj = %s,sel_ti = %s,sel_zz = %s"%(sel_ax,sel_ii,sel_jj,sel_ti,sel_zz))
 
@@ -3829,7 +3735,8 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 #flush canvas
                                 fig.canvas.flush_events()
-                                zoom0_ax,zoom0_ii,zoom0_jj,zoom0_ti,zoom0_zz,zoom0_sel_xlocval,zoom0_sel_ylocval = indices_from_ginput_ax(ax,tmpzoom0[0][0],tmpzoom0[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
+                                zoom0_ax,zoom0_ii,zoom0_jj,zoom0_ti,zoom0_zz,zoom0_sel_xlocval,zoom0_sel_ylocval = indices_from_ginput_ax(ax,tmpzoom0[0][0],tmpzoom0[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii],
+                                    configd=configd,xypos_dict=xypos_dict,lon_d=lon_d,lat_d=lat_d,rot_dict=rot_dict,domsize=domsize,time_datetime_since_1970=time_datetime_since_1970)
                                 if zoom0_ax in [1,2,3]:
                                     zlim_max = zoom0_zz
                                 elif zoom0_ax in [0]:
@@ -3847,7 +3754,8 @@ def nemo_slice_zlev(config = 'amm7',
                                     tmpzoom1 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                     del(buttonpress)
 
-                                    zoom1_ax,zoom1_ii,zoom1_jj,zoom1_ti,zoom1_zz, zoom1_sel_xlocval,zoom1_sel_ylocval = indices_from_ginput_ax(ax,tmpzoom1[0][0],tmpzoom1[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
+                                    zoom1_ax,zoom1_ii,zoom1_jj,zoom1_ti,zoom1_zz, zoom1_sel_xlocval,zoom1_sel_ylocval = indices_from_ginput_ax(ax,tmpzoom1[0][0],tmpzoom1[0][1], thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii],
+                                        configd=configd,xypos_dict=xypos_dict,lon_d=lon_d,lat_d=lat_d,rot_dict=rot_dict,domsize=domsize,time_datetime_since_1970=time_datetime_since_1970)
                                         
                                     if zoom_corner_point:
                                         if (zoom1_sel_xlocval is not None)&(zoom1_sel_ylocval is not None):
@@ -3964,7 +3872,8 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 # convert to the nearest model grid box                            
                                 helploc_ii, helploc_jj, = tmphelploc[0][0],tmphelploc[0][1]
-                                help_ax,help_ii,help_jj,help_ti,help_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,helploc_ii, helploc_jj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii])
+                                help_ax,help_ii,help_jj,help_ti,help_zz, sel_xlocval,sel_ylocval = indices_from_ginput_ax(ax,helploc_ii, helploc_jj, thd,ew_line_x = lon_d[1][jj,:],ew_line_y = lat_d[1][jj,:],ns_line_x = lon_d[1][:,ii],ns_line_y = lat_d[1][:,ii],
+                                    configd=configd,xypos_dict=xypos_dict,lon_d=lon_d,lat_d=lat_d,rot_dict=rot_dict,domsize=domsize,time_datetime_since_1970=time_datetime_since_1970)
                                 #
                                 help_type = 'None'
                                 help_but = ''
