@@ -39,12 +39,12 @@ from NEMO_nc_slevel_viewer_lib_regrid import grad_horiz_ns_data,grad_horiz_ew_da
 from NEMO_nc_slevel_viewer_lib_regrid import grad_vert_ns_data,grad_vert_ew_data,grad_vert_hov_prof_data
 
 # Physics / data manipulation modules
-from NEMO_nc_slevel_viewer_lib_physics import field_gradient_2d, vector_div, vector_curl,sw_dens
+from NEMO_nc_slevel_viewer_lib_physics import field_gradient_2d, vector_div, vector_curl
 from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
-from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax, save_figure_funct
+from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax, save_figure_funct, create_ts_diagram
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
 from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
@@ -4391,113 +4391,14 @@ def nemo_slice_zlev(config = 'amm7',
                             #    if ((ts_diag_coord == np.ma.array([ii,jj,ti])).all() == False):
                                 secondary_fig = True
 
-                                ## TS diagram Pycnoclines
-                                tmp_t_arr = np.arange(0,30,.1)
-                                tmp_s_arr = np.arange(15,40,.1)
-
-                                tmp_s_mat,tmp_t_mat = np.meshgrid(tmp_s_arr,tmp_t_arr)
-                                tmp_rho_mat = sw_dens(tmp_t_mat,tmp_s_mat)
-                                
-                                tmp_T_data = {}
-                                tmp_S_data = {}
-                                tmp_gdept = {}
-                                tmp_mld1 = {}
-                                tmp_mld2 = {}
-                                tmp_sigma_density_data = {}
-
-                                for tmp_datstr in Dataset_lst:
-
-                                    tmp_T_data[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-                                    tmp_S_data[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-                                    tmp_gdept[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-                                    tmp_mld1[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-                                    tmp_mld2[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-                                    tmp_sigma_density_data[tmp_datstr] = np.ma.zeros((nz))*np.ma.masked
-
-                                    th_d_ind = int(tmp_datstr[8:]) 
-
-                                    if (configd[th_d_ind] == configd[1])| (tmp_datstr== Dataset_lst[0]):
-                                        tmp_T_data[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'][ti,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,jj,ii].load())
-                                        tmp_S_data[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['vosaline'][ti,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,jj,ii].load())
-                                        tmp_gdept[tmp_datstr] = np.array(grid_dict[tmp_datstr]['gdept'])[:,jj,ii]
-                                        tmp_mld1[tmp_datstr] = np.ma.masked
-                                        tmp_mld2[tmp_datstr] = np.ma.masked
-                                        if 'mld25h_1' in var_d[th_d_ind]['mat']: tmp_mld1[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['mld25h_1'][ti,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][jj,ii].load())
-                                        if 'mld25h_2' in var_d[th_d_ind]['mat']: tmp_mld2[tmp_datstr] = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['mld25h_2'][ti,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][jj,ii].load())
-
-                                    else:
-                                        if not np.ma.is_masked(iijj_ind[tmp_datstr]['jj']*iijj_ind[tmp_datstr]['ii']):
-                                            if 'votemper' in var_d[th_d_ind]['mat']:tmp_T_data[tmp_datstr]  = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'][ti,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,iijj_ind[tmp_datstr]['jj'],iijj_ind[tmp_datstr]['ii']].load())
-                                            if 'vosaline' in var_d[th_d_ind]['mat']:tmp_S_data[tmp_datstr]  = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['vosaline'][ti,:,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][:,iijj_ind[tmp_datstr]['jj'],iijj_ind[tmp_datstr]['ii']].load())
-                                            if 'mld25h_1' in var_d[th_d_ind]['mat']:tmp_mld1[tmp_datstr]  = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['mld25h_1'][ti,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][iijj_ind[tmp_datstr]['jj'],iijj_ind[tmp_datstr]['ii']].load())
-                                            if 'mld25h_2' in var_d[th_d_ind]['mat']:tmp_mld2[tmp_datstr]  = np.ma.masked_invalid(xarr_dict[tmp_datstr][gr_1st][ldi].variables['mld25h_2'][ti,thd[th_d_ind]['y0']:thd[th_d_ind]['y1']:thd[th_d_ind]['dy'],thd[th_d_ind]['x0']:thd[th_d_ind]['x1']:thd[th_d_ind]['dx']][iijj_ind[tmp_datstr]['jj'],iijj_ind[tmp_datstr]['ii']].load())
-                                            tmp_gdept[tmp_datstr] =  np.array(grid_dict[tmp_datstr]['gdept'])[:,iijj_ind[tmp_datstr]['jj'],iijj_ind[tmp_datstr]['ii']]               
-                                        else:
-                                            if 'votemper' in var_d[th_d_ind]['mat']:tmp_T_data[tmp_datstr]  = np.ma.zeros((xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'].shape[1]))*np.ma.masked
-                                            if 'vosaline' in var_d[th_d_ind]['mat']:tmp_S_data[tmp_datstr]  = np.ma.zeros((xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'].shape[1]))*np.ma.masked
-                                            if 'mld25h_1' in var_d[th_d_ind]['mat']:tmp_mld1[tmp_datstr]  = np.ma.zeros((1))*np.ma.masked
-                                            if 'mld25h_2' in var_d[th_d_ind]['mat']:tmp_mld2[tmp_datstr]  = np.ma.zeros((1))*np.ma.masked
-                                            tmp_gdept[tmp_datstr] =  np.ma.arange(xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'].shape[1]*1.)/xarr_dict[tmp_datstr][gr_1st][ldi].variables['votemper'].shape[1]
-                                 
-                                            #pdb.set_trace()
-                                    
-                                    tmp_sigma_density_data[tmp_datstr] = sw_dens(tmp_T_data[tmp_datstr],tmp_S_data[tmp_datstr])-1000.
-                            
-                                figts = plt.figure()
-                                figts.set_figheight(8*1.2)
-                                figts.set_figwidth(6*1.5)
-                                axsp = figts.add_axes([0.1, 0.10, 0.3,  0.75])
-                                axts = figts.add_axes([0.5, 0.55, 0.4,  0.30])
-                                plt.subplots_adjust(top=0.8,bottom=0.11,left=0.125,right=0.9,hspace=0.2,wspace=0.6)
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axsp.plot(tmp_S_data[tmp_datstr],tmp_gdept[tmp_datstr],color = 'g', linestyle = linestyle_str[dsi])
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axsp.axhline(tmp_mld1[tmp_datstr], color = '0.5', linestyle = linestyle_str[dsi])
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axsp.axhline(tmp_mld2[tmp_datstr], color = '0.25', linestyle = linestyle_str[dsi])
-                                axsp.spines['bottom'].set_color('g')
-                                axsp.spines['top'].set_visible(False)
-                                axsp.set_xlabel('Salinity')  
-                                axsp.xaxis.label.set_color('g')
-                                axsp.tick_params(axis = 'x',colors = 'g')
-                                axsp.invert_yaxis()
-                                #
-                                axtp = axsp.twiny()
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axtp.plot(tmp_T_data[tmp_datstr],tmp_gdept[tmp_datstr],color = 'r',  linestyle = linestyle_str[dsi])
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axtp.plot(np.ma.masked,color = 'k', label =  dataset_lab_d[tmp_datstr], linestyle = linestyle_str[dsi])
-                                plt.legend(loc = 'lower left', fancybox=True, framealpha=0.75)
-                                axtp.set_xlabel('Temperature')
-                                axtp.spines['top'].set_color('r')
-                                axtp.tick_params(axis = 'x',colors = 'r')
-                                axtp.spines['bottom'].set_visible(False)
-                                axtp.xaxis.label.set_color('r')
-                                axrp = axsp.twiny()
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axrp.plot(tmp_sigma_density_data[tmp_datstr],tmp_gdept[tmp_datstr],color = 'b', lw = 0.5, linestyle = linestyle_str[dsi])
-                                axrp.set_xlabel('Density')
-                                axrp.spines['top'].set_color('b')
-                                axrp.tick_params(axis = 'x',colors = 'b')
-                                axrp.spines['bottom'].set_visible(False)
-                                axrp.xaxis.label.set_color('b')
-                                axrp.spines['top'].set_position(('axes', 1.1))
-                                #
-                                for dsi,tmp_datstr in enumerate(Dataset_lst):axts.plot(tmp_S_data[tmp_datstr],tmp_T_data[tmp_datstr],color = 'b', linestyle = linestyle_str[dsi])
-                                axts.set_xlabel('Salinity')
-                                axts.set_ylabel('Temperature')
-                                tmprhoxlim = axts.get_xlim()
-                                tmprhoylim = axts.get_ylim()
-                                axts.contour(tmp_s_mat,tmp_t_mat,tmp_rho_mat, np.arange(0,50,0.1), colors = 'k', linewidths = 0.5, alphas = 0.5, linestyles = '--')
-                                axts.set_xlim(tmprhoxlim)
-                                axts.set_ylim(tmprhoylim)
-                                figts_lab_str = '%s\n\n%s'%(lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0],time_datetime[ti])
-                                #for dsi,tmp_datstr in enumerate(Dataset_lst): figts_lab_str = figts_lab_str + '\n\n%s'%dataset_lab_d[tmp_datstr]
-                                #plt.text(0.5, 0.1, figts_lab_str, fontsize=14, transform=figts.transFigure, ha = 'left', va = 'bottom')
-                                plt.text(0.5, 0.9, figts_lab_str, fontsize=14, transform=figts.transFigure, ha = 'left', va = 'bottom')
-
-                                
-                                TSfig_out_name = '%s/output_TSDiag_%s_%s_%s'%(fig_dir,fig_lab,lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[3],time_datetime[ti].strftime('%Y%m%dT%H%MZ'))
-                                
-                                if not os.path.exists(fig_dir):
-                            ###cp# Left-click sets explicit color limits; right-click expands the current range and middle-click resets.
-                                    os.makedirs(fig_dir)
-                                figts.savefig(TSfig_out_name + '.png')
-                                figts.show()
+                                figts = create_ts_diagram(
+                                    Dataset_lst=Dataset_lst,nz=nz,configd=configd,
+                                    xarr_dict=xarr_dict,gr_1st=gr_1st,ldi=ldi,ti=ti,thd=thd,
+                                    jj=jj,ii=ii,grid_dict=grid_dict,var_d=var_d,
+                                    iijj_ind=iijj_ind,linestyle_str=linestyle_str,
+                                    dataset_lab_d=dataset_lab_d,lon_d=lon_d,lat_d=lat_d,
+                                    time_datetime=time_datetime,fig_dir=fig_dir,fig_lab=fig_lab,
+                                )
 
                         elif but_name == 'Clim: Zoom': 
                             if mouse_info['button'].name == 'MIDDLE':

@@ -10,13 +10,99 @@ from unittest.mock import patch
 
 import matplotlib.pyplot as plt
 import numpy as np
+import xarray as xr
 
-from NEMO_nc_slevel_viewer_lib_plotting_ui import indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_plotting_ui import create_ts_diagram, indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_physics import sw_dens
 from NEMO_nc_slevel_viewer_lib_argument_processing import (
     load_NEMO_nc_viewer_parser,
     process_argparse_fname_dict,
     process_argparse_thd,
 )
+
+
+class TSDiagramTests(unittest.TestCase):
+    def make_inputs(self, directory, count, config, masked):
+        datasets = ['Dataset %d' % i for i in range(1, count + 1)]
+        xarr_dict, grid_dict, var_d = {}, {}, {}
+        for i, name in enumerate(datasets, 1):
+            temperature = 5 + i + np.arange(96.).reshape(2, 3, 4, 4) / 10
+            temperature[1, 2, 1, 2] = np.nan
+            variables = {
+                'votemper': (('time', 'depth', 'y', 'x'), temperature),
+                'vosaline': (('time', 'depth', 'y', 'x'), 30 + temperature / 10),
+            }
+            if config != 'same' or i == 1:
+                for mld in (1, 2):
+                    variables['mld25h_%d' % mld] = (
+                        ('time', 'y', 'x'), mld * 10 + np.arange(32.).reshape(2, 4, 4),
+                    )
+            data = xr.Dataset(variables)
+            xarr_dict[name] = {'T': [data * 0, data]}
+            grid_dict[name] = {
+                'gdept': np.broadcast_to(np.array([1., 10., 30.])[:, None, None], (3, 2, 2)),
+            }
+            var_d[i] = {'mat': list(variables)}
+        return dict(
+            Dataset_lst=datasets, nz=3, configd={1: 'same', 2: config},
+            xarr_dict=xarr_dict, gr_1st='T', ldi=1, ti=1,
+            thd={i: dict(y0=1, y1=4, dy=2, x0=0, x1=4, dx=2) for i in range(1, count + 1)},
+            jj=0, ii=1, grid_dict=grid_dict, var_d=var_d,
+            iijj_ind={'Dataset 2': dict(jj=1, ii=np.ma.masked if masked else 0)},
+            linestyle_str=['-', '--'], dataset_lab_d={name: name for name in datasets},
+            lon_d={1: np.full((2, 2), -4.)}, lat_d={1: np.full((2, 2), 50.)},
+            time_datetime=[datetime(2000, 1, 1), datetime(2000, 1, 2, 12, 30)],
+            fig_dir=str(Path(directory) / 'diagnostics'), fig_lab='test',
+        )
+
+    def test_profiles_and_saved_figure_for_primary_same_and_other_grids(self):
+        for count, config, masked in (
+            (1, 'same', False), (2, 'same', False),
+            (2, 'other', False), (2, 'other', True),
+        ):
+            with self.subTest(count=count, config=config, masked=masked), TemporaryDirectory() as directory:
+                inputs = self.make_inputs(directory, count, config, masked)
+                fig = create_ts_diagram(**inputs)
+                self.addCleanup(plt.close, fig)
+                salinity_ax, ts_ax, temperature_ax, density_ax = fig.axes
+                self.assertTrue(salinity_ax.yaxis_inverted())
+                for dsi, name in enumerate(inputs['Dataset_lst']):
+                    outside = dsi == 1 and masked
+                    y, x = (3, 0) if dsi == 1 and config != 'same' else (1, 2)
+                    variables = inputs['xarr_dict'][name]['T'][1].variables
+                    temperature = np.ma.masked_invalid(variables['votemper'][1, :, y, x])
+                    salinity = np.ma.masked_invalid(variables['vosaline'][1, :, y, x])
+                    depth = np.array([1., 10., 30.])
+                    if outside:
+                        temperature = np.ma.masked_all(3)
+                        salinity = np.ma.masked_all(3)
+                        depth = np.arange(3.) / 3
+                    for actual, expected in (
+                        (salinity_ax.lines[dsi].get_xdata(), salinity),
+                        (salinity_ax.lines[dsi].get_ydata(), depth),
+                        (temperature_ax.lines[dsi].get_xdata(), temperature),
+                        (density_ax.lines[dsi].get_xdata(), sw_dens(temperature, salinity) - 1000),
+                        (ts_ax.lines[dsi].get_xdata(), salinity),
+                        (ts_ax.lines[dsi].get_ydata(), temperature),
+                    ):
+                        np.testing.assert_array_equal(np.ma.getmaskarray(actual), np.ma.getmaskarray(expected))
+                        np.testing.assert_allclose(np.ma.array(actual).compressed(), np.ma.array(expected).compressed())
+                    if outside:
+                        continue
+                    for mld in (1, 2):
+                        actual = salinity_ax.lines[mld * count + dsi].get_ydata()
+                        if 'mld25h_%d' % mld not in variables:
+                            self.assertTrue(np.isnan(salinity_ax.lines[mld * count + dsi].get_ydata(orig=False)).all())
+                        else:
+                            np.testing.assert_allclose(actual, variables['mld25h_%d' % mld][1, y, x])
+                self.assertEqual(
+                    [text.get_text() for text in temperature_ax.get_legend().get_texts()],
+                    inputs['Dataset_lst'],
+                )
+                self.assertIn('2000-01-02 12:30:00', density_ax.texts[0].get_text())
+                outputs = list(Path(inputs['fig_dir']).glob('output_TSDiag_test_*_20000102T1230Z.png'))
+                self.assertEqual(len(outputs), 1)
+                self.assertEqual(outputs[0].read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
 
 
 class SaveFigureTests(unittest.TestCase):
