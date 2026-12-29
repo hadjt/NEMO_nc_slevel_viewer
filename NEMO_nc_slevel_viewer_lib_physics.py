@@ -1027,7 +1027,12 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
 
 
     '''
-    N2,Pync_Z,Pync_Th,N2_max = pycnocline_params(data_inst[tmp_datstr][np.newaxis],grid_dict[tmp_datstr]['gdept'],grid_dict[tmp_datstr]['e3t'])
+    N2,Pync_Z,Pync_Th,N2_max,N2_maxZ = pycnocline_params(data_inst[tmp_datstr][np.newaxis],grid_dict[tmp_datstr]['gdept'],grid_dict[tmp_datstr]['e3t'])
+
+    Density has dimensions (time, depth, y, x). Map grids have dimensions
+    (depth, y, x); time-profile grids include a leading time dimension.
+    Thickness is the N2-weighted standard deviation about the pycnocline depth.
+    Rejected profiles are masked in the returned pycnocline parameters.
 
     should density be in 25kg/m3 or 1025kg/m3... should z be positive, N2 be negative?
 
@@ -1076,7 +1081,7 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
     
     
     #Pync_Th  = np.sqrt(((N2*((-minus_z_3d)-Pync_Z)**2)*e3t_3d).sum(axis = 1)/N2_dz_sum)
-    Pync_Th  = np.sqrt(((N2*((-minus_z_3d.T)-Pync_Z.T).T**2)*e3t_3d).sum(axis = 1)/N2_dz_sum)
+    Pync_Th  = np.sqrt(((N2*((minus_z_3d.T)-Pync_Z.T).T**2)*e3t_3d).sum(axis = 1)/N2_dz_sum)
     
     
 
@@ -1093,15 +1098,14 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
     N2_max = N2.max(axis = 1)
     #pdb.set_trace()
     # use gdept to calcuate these as a depth
-    try:
-        #if n_t <= 1:
-        if n_t < 1:
-            N2_maxZ = gdept_3d[N2_max_arg,np.tile(n_j_mat,(n_t,1,1)),np.tile(n_i_mat,(n_t,1,1))]
-        else:
-            N2_maxZ = gdept_3d[0,N2_max_arg,np.tile(n_j_mat,(n_t,1,1)),np.tile(n_i_mat,(n_t,1,1))]
-    except:
-        print('Changed if n_t <= 1 to if n_t < 1')
-        pdb.set_trace()
+    if gdept_3d.ndim == 3:
+        N2_maxZ = gdept_3d[N2_max_arg,n_j_mat,n_i_mat]
+    elif gdept_3d.ndim == 4:
+        time_ind = np.arange(n_t)[:,np.newaxis,np.newaxis] if gdept_3d.shape[0] > 1 else 0
+        N2_maxZ = gdept_3d[time_ind,N2_max_arg,n_j_mat,n_i_mat]
+    else:
+        raise ValueError('pycnocline_params requires a 3D or 4D depth grid')
+    N2_maxZ = np.ma.asarray(N2_maxZ)
 
     # 2026/09/13 Sometimes pynocline thickness and depth blow up >|1e5|, ~|1e19|.
     # this is because N2_dz_sum is near zero. 
@@ -1129,8 +1133,9 @@ def pycnocline_params(rho_4d,gdept_3d,e3t_3d):
         N2_maxZ[rej_prof_ind] = np.nan
         N2_maxZ[rej_prof_ind] = np.ma.masked
 
-        N2[no_rho_grad_ind.repeat(rho_4d.shape[1], axis = 1)[:,:,:,np.newaxis]] = np.nan
-        N2[no_rho_grad_ind.repeat(rho_4d.shape[1], axis = 1)[:,:,:,np.newaxis]] = np.ma.masked
+        no_rho_grad_4d = np.broadcast_to(no_rho_grad_ind.filled(True)[:,np.newaxis,:,:],N2.shape)
+        N2[no_rho_grad_4d] = np.nan
+        N2[no_rho_grad_4d] = np.ma.masked
     
     #if (Pync_Th<0).any():
     #    pdb.set_trace()
