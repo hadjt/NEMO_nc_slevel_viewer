@@ -45,6 +45,7 @@ from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
 from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax, save_figure_funct, create_ts_diagram
+from NEMO_nc_slevel_viewer_lib_plotting_ui import VariableButtonPanel
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
 from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
@@ -883,11 +884,7 @@ def nemo_slice_zlev(config = 'amm7',
         fig_tit_str_lab = fig_tit_str_lab + ' %s = %s;'%(tmp_datstr,dataset_lab_d[tmp_datstr])
     fig_tit_str_lab = fig_tit_str_lab + ' Showing %s.'%(dataset_lab_d[tmp_datstr])
 
-    nvarbutcol = 25 # 16# 22# 18
-
-
-    if justplot:
-        nvarbutcol = 1000
+    _, nvarcols, _ = VariableButtonPanel.layout(nbutvar)
 
 
     do_z_spike_mag = True
@@ -906,12 +903,10 @@ def nemo_slice_zlev(config = 'amm7',
     fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=figsuptitfontsize)
     fig.set_figheight(figheight)
     fig.set_figwidth(figwidth)
-    if nbutvar <nvarbutcol:
+    if nvarcols == 1:
         plt.subplots_adjust(top=0.88,bottom=0.1,left=0.09,right=0.91,hspace=0.2,wspace=0.065)
-    elif (nbutvar >=(nvarbutcol))&(nbutvar <(2*nvarbutcol)):
+    else:
         plt.subplots_adjust(top=0.88,bottom=0.1,left=0.15,right=0.91,hspace=0.2,wspace=0.065)
-    elif nbutvar >=2*(nvarbutcol):
-        plt.subplots_adjust(top=0.88,bottom=0.1,left=0.21,right=0.91,hspace=0.2,wspace=0.065)
 
     #width = leftgap + axwid + wgap + axwid = right (0.91)
 
@@ -920,15 +915,12 @@ def nemo_slice_zlev(config = 'amm7',
     hgap = 0.04
     dyhig = 0.17
     axwid = 0.4
-    if nbutvar <nvarbutcol: # 9 + 39 + 6 + 39
+    if nvarcols == 1: # 9 + 39 + 6 + 39
         axwid = 0.38 #0.39
         leftgap = 0.09
-    elif (nbutvar >=(nvarbutcol))&(nbutvar <(2*nvarbutcol)): # 15 + 35 + 6 + 35
+    else: # 15 + 35 + 6 + 35
         axwid = 0.35
         leftgap = 0.15
-    elif nbutvar >=(2*nvarbutcol): # 15 + 35 + 6 + 35
-        axwid = 0.32
-        leftgap = 0.21
 
     profwid = 0.1
     profgap = 0.04
@@ -1028,8 +1020,6 @@ def nemo_slice_zlev(config = 'amm7',
     if verbose_debugging: print('Created figure', datetime.now())
 
     #add "buttons"
-    but_x0 = 0.01
-    but_x1 = 0.06    
     but_dy = 0.025 #0.04 # 0.03     
     but_ysp = 0.01     
     but_dysp = but_dy + but_ysp 
@@ -1038,8 +1028,7 @@ def nemo_slice_zlev(config = 'amm7',
     func_but_x0 = 0.94
     func_but_dx1 = func_but_x1 -func_but_x0 
 
-    but_extent = {}
-    but_line_han,but_text_han = {},{}
+    variable_button_colours = {}
     for vi,var_dat in enumerate(var_but_mat): 
         tmpcol = 'k'
         #Choose colour based on grid
@@ -1056,28 +1045,11 @@ def nemo_slice_zlev(config = 'amm7',
             elif var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'WW3': tmpcol = 'navy'
             elif var_grid['Dataset 1'][var_dat][0].split('_')[0] == 'I': tmpcol = 'darkgreen'
         if var_dat in var_d['d']: tmpcol = '0.5'
+        variable_button_colours[var_dat] = tmpcol
 
-        # choose size based on number of buttons in the column
-        vi_num = vi
-        if (vi>=nvarbutcol)&( vi<2*nvarbutcol):
-            vi_num = vi-nvarbutcol
-
-            but_x0 = 0.01 + 0.06
-            but_x1 = 0.06 + 0.06
-        elif (vi>=2*nvarbutcol):
-            vi_num = vi-nvarbutcol-nvarbutcol
-
-            but_x0 = 0.01 + 0.06 + 0.06
-            but_x1 = 0.06 + 0.06 + 0.06
-      
-
-        #note button extends (as in position.x0,x1, y0, y1)
-        but_extent[var_dat] = np.array([but_x0,but_x1,0.9 - (but_dy + (vi_num*but_dysp)), 0.9 - (vi_num*but_dysp)])
-        #add button box
-        but_line_han[var_dat] = clickax.plot([but_x0,but_x1,but_x1,but_x0,but_x0],0.9 - (np.array([0,0,but_dy,but_dy,0]) + vi_num*but_dysp),color = tmpcol)
-        #add button names
-        but_text_han[var_dat] = clickax.text((but_x0+but_x1)/2,0.9 - ((but_dy/2) + vi_num*but_dysp),var_dat, ha = 'center', va = 'center')
-
+    variable_buttons = VariableButtonPanel(clickax,var_but_mat,variable_button_colours,selected=var)
+    but_extent = variable_buttons.extents
+    but_x1 = variable_buttons.right
 
     #set click axis limits
     clickax.axis([0,1,0,1])
@@ -1489,7 +1461,7 @@ def nemo_slice_zlev(config = 'amm7',
     mouse_click_id = fig.canvas.mpl_connect('button_press_event', onclick)
 
     #pdb.set_trace()
-    but_text_han[var].set_color('r')
+    variable_buttons.select(var)
 
     if verbose_debugging: print('Added functions boxes', datetime.now())
 
@@ -3146,11 +3118,16 @@ def nemo_slice_zlev(config = 'amm7',
             if mode == 'Click':
                 if justplot == False:
                     
-                    # the click that exited Loop is already in mouse_info, so use it instead of waiting for another
-                    if not exit_click:
-                        buttonpress = True
-                        while buttonpress: buttonpress = timed_user_wait('button press', plt.waitforbuttonpress, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
-                    tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
+                    # Page clicks stay in this wait; they must not enter the data/redraw loop.
+                    while True:
+                        # Reuse the click that exited Loop before waiting for another.
+                        if not exit_click:
+                            buttonpress = True
+                            while buttonpress: buttonpress = timed_user_wait('button press', plt.waitforbuttonpress, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
+                        tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
+                        if not variable_buttons.handle_page_click(*tmp_press[0]):
+                            break
+                        exit_click = False
                    
 
                     if not exit_click: del(buttonpress)
@@ -3431,8 +3408,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 func_but_text_han['Surface-Bed'].set_color('k')
                                 func_but_text_han['Depth-Mean'].set_color('k')
                             
-                            for vi,var_dat in enumerate(var_but_mat): but_text_han[var_dat].set_color('k')
-                            but_text_han[but_name].set_color('r')
+                            variable_buttons.select(but_name)
 
                             # redraw canvas
                             fig.canvas.draw_idle()

@@ -20,6 +20,11 @@ NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules belo
   lib_xsect                                cross-sections and Hovmoller-style panels.
   lib_physics, lib_ensemble, lib_observations   derived variables, ensemble statistics, observation overlays.
   lib_plotting_ui                          matplotlib figure layout, buttons and event handling.
+                                           VariableButtonPanel keeps fixed-width variable buttons in at most two columns.
+                                           Extra variables use Previous/Next pages below the list; paging does not reload plot data.
+                                           Labels are fitted to rendered widths; hover shows the original full name.
+                                           Fitted labels are cached across redraws/pages and refitted only when width, font or renderer scale changes.
+                                           Blitting backends repaint only the controls; others repaint the canvas without reloading data.
                                             create_ts_diagram loads profiles, draws/saves the T-S diagnostic and returns its figure.
                                             The main loop still handles its button press and closes the previous T-S window.
                                            indices_from_ginput_ax converts figure clicks into panel/grid/time/depth selections.

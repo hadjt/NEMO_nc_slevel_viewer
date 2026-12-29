@@ -43,6 +43,259 @@ NP_coor = np.array([RotNPole_lon,RotNPole_lat])
 SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 
 
+class VariableButtonPanel(matplotlib.artist.Artist):
+    """Paged variable controls sharing the viewer's figure-coordinate hit boxes."""
+
+    left, width, column_step = 0.01, 0.05, 0.06
+    top, bottom, height, gap = 0.9, 0.035, 0.025, 0.01
+
+    @classmethod
+    def layout(cls, count):
+        rows = int(np.floor((cls.top - cls.bottom + cls.gap) / (cls.height + cls.gap) + 1e-9))
+        columns = 1 if count <= rows else 2
+        if count > 2 * rows:
+            rows -= 1
+        pages = max(1, (count + rows * columns - 1) // (rows * columns))
+        return rows, columns, pages
+
+    def __init__(self, clickax, names, colours, selected=None):
+        super().__init__()
+        self.names = list(names)
+        self.colours = colours
+        self.selected = selected
+        self.rows, self.columns, self.pages = self.layout(len(self.names))
+        self.capacity = self.rows * self.columns
+        self.page = self.names.index(selected) // self.capacity if selected in self.names else 0
+        self.extents, self.labels, self.page_extents = {}, {}, {}
+        self._artists = []
+        self._nav_labels = []
+        self._label_cache = {}
+        self._background = self._tooltip_background = self._renderer = None
+        self._geometry = None
+        self.set_zorder(1.9)
+        clickax.add_artist(self)
+        self.tooltip = matplotlib.text.Annotation(
+            '', xy=(0, 0), xycoords='figure fraction', xytext=(8, 8),
+            textcoords='offset points', fontsize=9, annotation_clip=False,
+            bbox=dict(boxstyle='round,pad=0.3', facecolor='lightyellow', edgecolor='0.5'),
+            zorder=1000, visible=False, parse_math=False,
+        )
+        self.figure.add_artist(self.tooltip)
+        canvas = self.figure.canvas
+        self._blit = canvas.supports_blit
+        self.tooltip.set_animated(self._blit)
+        self._connections = [
+            canvas.mpl_connect('motion_notify_event', self._hover),
+            canvas.mpl_connect('figure_leave_event', self._hide_tooltip),
+            canvas.mpl_connect('button_press_event', self._hide_tooltip),
+            canvas.mpl_connect('close_event', self.disconnect),
+        ]
+        self.redraw()
+
+    @property
+    def right(self):
+        return self.left + self.width + (self.columns - 1) * self.column_step
+
+    def _button(self, label, extent, colour, text_colour='k'):
+        x0, x1, y0, y1 = extent
+        lines = self.axes.plot(
+            [x0, x1, x1, x0, x0], [y1, y1, y0, y0, y1],
+            color=colour, transform=self.figure.transFigure,
+        )
+        text = self.axes.text(
+            (x0 + x1) / 2, (y0 + y1) / 2, label,
+            ha='center', va='center', color=text_colour,
+            transform=self.figure.transFigure, parse_math=False, clip_on=True,
+        )
+        text.set_clip_box(matplotlib.transforms.TransformedBbox(
+            matplotlib.transforms.Bbox.from_extents(x0, y0, x1, y1),
+            self.figure.transFigure,
+        ))
+        self._artists.extend(lines + [text])
+        return text
+
+    def redraw(self):
+        self._hide_tooltip()
+        for artist in self._artists:
+            artist.remove()
+        self._artists.clear()
+        self.extents.clear()
+        self.labels.clear()
+        self.page_extents.clear()
+        self._nav_labels.clear()
+        start = self.page * self.capacity
+        for index, name in enumerate(self.names[start:start + self.capacity]):
+            column, row = divmod(index, self.rows)
+            x0 = self.left + column * self.column_step
+            y1 = self.top - row * (self.height + self.gap)
+            extent = (x0, x0 + self.width, y1 - self.height, y1)
+            self.extents[name] = extent
+            self.labels[name] = self._button(
+                name, extent, self.colours[name], 'r' if name == self.selected else 'k',
+            )
+        if self.pages > 1:
+            for column, (label, enabled) in enumerate((
+                ('Previous', self.page > 0), ('Next', self.page < self.pages - 1),
+            )):
+                x0 = self.left + column * self.column_step
+                extent = (x0, x0 + self.width, self.bottom, self.bottom + self.height)
+                self.page_extents[label] = extent
+                display = 'Prev' if label == 'Previous' else label
+                text = self._button(display, extent, 'k', 'k' if enabled else '0.6')
+                self._nav_labels.append((display, text, extent))
+            self._artists.append(self.axes.text(
+                (self.left + self.right) / 2, self.bottom - self.gap,
+                '%d/%d' % (self.page + 1, self.pages),
+                ha='center', va='center', transform=self.figure.transFigure,
+            ))
+        self._paint()
+
+    def _bounds(self):
+        return matplotlib.transforms.TransformedBbox(
+            matplotlib.transforms.Bbox.from_extents(
+                self.left - 0.001, 0, self.right + 0.001, self.top + 0.001,
+            ), self.figure.transFigure,
+        )
+
+    def _paint(self):
+        canvas = self.figure.canvas
+        if self._background is not None and self._geometry == self.figure.bbox.bounds:
+            canvas.restore_region(self._background)
+            self.draw(self._renderer)
+            for artist in self._artists:
+                self.axes.draw_artist(artist)
+            canvas.blit(self._bounds())
+        else:
+            canvas.draw_idle()
+
+    @staticmethod
+    def _fitted_label(name, available, measure, suffix=''):
+        if measure(name + suffix) <= available:
+            return name + suffix
+        for kept in range(len(name) - 1, 0, -1):
+            tail = max(1, kept // 3)
+            candidate = name[:kept - tail] + '...' + name[-tail:] + suffix
+            if measure(candidate) <= available:
+                return candidate
+        for candidate in ('...' + suffix, '...', '..', '.', ''):
+            if measure(candidate) <= available:
+                return candidate
+        return ''
+
+    def _cached_label(self, name, text, available, renderer, suffix=''):
+        font = text.get_fontproperties()
+        metrics = (available, type(renderer), renderer.points_to_pixels(1), font.copy())
+        key = (name, suffix)
+        cached = self._label_cache.get(key)
+        if cached is not None and cached[0] == metrics:
+            return cached[1]
+        label = self._fitted_label(
+            name, available,
+            lambda value: renderer.get_text_width_height_descent(value, font, False)[0],
+            suffix=suffix,
+        )
+        self._label_cache[key] = (metrics, label)
+        return label
+
+    def draw(self, renderer):
+        # Refit only when width, renderer scale or font changes, including exports.
+        used = set()
+        available = self.width * self.figure.bbox.width - renderer.points_to_pixels(4)
+        for index, (name, text) in enumerate(self.labels.items(), self.page * self.capacity + 1):
+            label = self._cached_label(name, text, available, renderer)
+            if label in used:
+                label = self._cached_label(name, text, available, renderer, suffix=str(index))
+            used.add(label)
+            text.set_text(label)
+        for label, text, extent in self._nav_labels:
+            text.set_text(self._cached_label(label, text, available, renderer))
+        if self._blit and not self.figure.canvas.is_saving():
+            # This artist draws before the controls; the narrow strip excludes data axes.
+            self._background = self.figure.canvas.copy_from_bbox(self._bounds())
+            self._renderer = renderer
+            self._geometry = self.figure.bbox.bounds
+            self._tooltip_background = None
+            self.tooltip.set_visible(False)
+        elif self.figure.canvas.is_saving():
+            self._background = self._tooltip_background = None
+        self.stale = False
+
+    @staticmethod
+    def _hit(extents, x, y):
+        for name, (x0, x1, y0, y1) in extents.items():
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return name
+        return None
+
+    def variable_at(self, x, y):
+        return self._hit(self.extents, x, y)
+
+    def handle_page_click(self, x, y):
+        button = self._hit(self.page_extents, x, y)
+        if button is None:
+            return False
+        page = min(self.pages - 1, max(0, self.page + (-1 if button == 'Previous' else 1)))
+        if page != self.page:
+            self.page = page
+            self.redraw()
+        return True
+
+    def select(self, name):
+        if name == self.selected:
+            return
+        self.selected = name
+        if name in self.names:
+            page = self.names.index(name) // self.capacity
+            if page != self.page:
+                self.page = page
+                self.redraw()
+                return
+        for variable, text in self.labels.items():
+            text.set_color('r' if variable == name else 'k')
+        self._paint()
+
+    def _hover(self, event):
+        if event.x is None or event.y is None or not self.axes.get_visible():
+            self._hide_tooltip()
+            return
+        x, y = self.figure.transFigure.inverted().transform((event.x, event.y))
+        name = self.variable_at(x, y)
+        if name is None:
+            self._hide_tooltip()
+            return
+        canvas = self.figure.canvas
+        if self._blit:
+            if self._tooltip_background is None:
+                self._tooltip_background = canvas.copy_from_bbox(self.figure.bbox)
+            else:
+                canvas.restore_region(self._tooltip_background)
+        self.tooltip.xy = (x, y)
+        self.tooltip.set_text(name)
+        self.tooltip.set_visible(True)
+        if self._blit:
+            self.figure.draw_artist(self.tooltip)
+            canvas.blit(self.figure.bbox)
+        else:
+            canvas.draw_idle()
+
+    def _hide_tooltip(self, event=None):
+        if self.tooltip.get_visible():
+            self.tooltip.set_visible(False)
+            canvas = self.figure.canvas
+            if self._blit and self._tooltip_background is not None:
+                canvas.restore_region(self._tooltip_background)
+                self._tooltip_background = None
+                canvas.blit(self.figure.bbox)
+            else:
+                canvas.draw_idle()
+
+    def disconnect(self, event=None):
+        for connection in self._connections:
+            self.figure.canvas.mpl_disconnect(connection)
+        self._connections.clear()
+        self.tooltip.set_visible(False)
+
+
 def indices_from_ginput_ax(ax,clii,cljj,thd,ew_line_x = None,ew_line_y = None,ns_line_x = None,ns_line_y = None,
                           *,configd,xypos_dict,lon_d,lat_d,rot_dict,domsize,time_datetime_since_1970):
 
