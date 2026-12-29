@@ -1,4 +1,6 @@
 import unittest
+import shlex
+import subprocess
 from contextlib import redirect_stdout
 from datetime import datetime
 from io import StringIO
@@ -10,6 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from NEMO_nc_slevel_viewer_lib_plotting_ui import indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_argument_processing import (
+    load_NEMO_nc_viewer_parser,
+    process_argparse_fname_dict,
+    process_argparse_thd,
+)
 
 
 class SaveFigureTests(unittest.TestCase):
@@ -42,12 +49,22 @@ class SaveFigureTests(unittest.TestCase):
                     button_text = fig.text(0.01, 0.5, 'Save Figure')
                     button_line = map_ax.plot([0., 1.], [0., 1.], color='black')
                     datasets = ['Dataset %i' % i for i in range(1, dataset_count + 1)]
-                    thinning = dict(dx=1, df=1, x0=0, x1=None, y0=0, y1=None,
-                                    pxy=500, f0=0, f1=None)
+                    input_dir = Path(directory) / "model's input [files]"
+                    input_dir.mkdir()
+                    input_files = {}
+                    for number, dataset in enumerate(datasets, 1):
+                        input_files[dataset] = {}
+                        for grid in ('T', 'U'):
+                            paths = [input_dir / ('dataset%i_%s_%i.nc' % (number, grid, step)) for step in (1, 3)]
+                            for path in paths:
+                                path.touch()
+                            input_files[dataset][grid] = [str(path) for path in paths]
+                    thinning = dict(dx=1, dy=1, df=2, x0=0, x1=None, y0=0, y1=None,
+                                    f0=1, f1=7, pxy=500)
                     kwargs = dict(
                         fig_dir=directory, secdataset_proc=selection, Dataset_lst=datasets,
                         dataset_diff_oper_dict={'oper_lst': ['-', '/', '%']},
-                        resample_freq=None, fig_lab='figs', var='votemper',
+                        resample_freq='1D' if do_obs else None, fig_lab='figs', var='votemper',
                         thd={i: thinning.copy() for i in range(1, dataset_count + 1)},
                         ii=0, jj=0, ti=0, zz=10, z_meth='z_slice', do_grad=0,
                         dataset_lab_d=dict(zip(datasets, ['First', 'Second'])),
@@ -62,9 +79,9 @@ class SaveFigureTests(unittest.TestCase):
                         date_fmt='%Y%m%d', configd={1: 'amm7', 2: 'amm15'},
                         zlim_max=None, lon_d={1: np.array([[-4.]])},
                         lat_d={1: np.array([[50.]])}, cur_xlim=None, cur_ylim=None,
-                        vis_curr=False, fname_dict={d: {'T': ['input.nc']} for d in datasets},
+                        vis_curr=False, fname_dict=input_files, gr_1st='T',
                         justplot_secdataset_proc=selection, justplot_z_meth_zz='z_slice:10',
-                        clim_sym=False, clim_pair=True, clim=None, Time_Diff=False,
+                        clim_sym=False, clim_pair=True, clim=np.array([-2.5, 17.25]), Time_Diff=False,
                         do_Obs=do_obs, Obs_AbsAnom=True, Obs_pair_loc=True,
                         Obs_Type_load_lst=['SST'] if do_obs else None,
                         Obs_Type_load_dict={'SST': False} if do_obs else None,
@@ -91,6 +108,31 @@ class SaveFigureTests(unittest.TestCase):
                         else:
                             self.assertTrue(red.any(), 'Full export lost its other panels')
                     recipe = recipes[0].read_text()
+                    draft, separator, legacy = recipe.partition(
+                        '\n# ===== LEGACY RECIPE BELOW: UNCHANGED REFERENCE TEXT =====\n\n'
+                    )
+                    self.assertTrue(separator)
+                    self.assertTrue(legacy.startswith('flist1='))
+                    self.assertIn('# ===== BEGIN DRAFT RECIPE: CURRENT PLOT =====', draft)
+                    subprocess.run(['bash', '-n'], input=draft, text=True, capture_output=True, check=True)
+                    tokens = shlex.split(draft.replace('\\\n', ''), comments=True)
+                    args = load_NEMO_nc_viewer_parser('').parse_args(tokens[2:])
+                    self.assertEqual(args.justplot_date_ind, '0')
+                    self.assertEqual(args.justplot_z_meth_zz, 'z_slice:10')
+                    self.assertEqual(args.justplot_secdataset_proc, selection)
+                    self.assertEqual(args.trim_files, 'False')
+                    self.assertEqual(args.clim, [-2.5, 17.25])
+                    self.assertEqual(args.resample_freq, kwargs['resample_freq'])
+                    self.assertEqual(args.fig_dir, str(Path(directory) / 'recipe_replay'))
+                    with redirect_stdout(StringIO()):
+                        replay_files, _ = process_argparse_fname_dict(args, args.gr_1st)
+                        replay_thd = process_argparse_thd(args, kwargs['configd'], datasets, dataset_count)
+                    for number, dataset in enumerate(datasets, 1):
+                        for grid in input_files[dataset]:
+                            self.assertEqual(list(replay_files[dataset][grid]), input_files[dataset][grid])
+                        self.assertEqual(replay_thd[number]['df'], 2)
+                        self.assertEqual(replay_thd[number]['f0'], 1)
+                        self.assertEqual(replay_thd[number]['pxy'], 500)
                     self.assertIn('--var votemper', recipe)
                     self.assertIn("--justplot_secdataset_proc '%s'" % selection, recipe)
                     if do_obs:

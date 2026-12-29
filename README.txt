@@ -22,7 +22,8 @@ NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules belo
   lib_plotting_ui                          matplotlib figure layout, buttons and event handling.
                                            indices_from_ginput_ax converts figure clicks into panel/grid/time/depth selections.
                                            Its grid dictionaries and time coordinates are passed explicitly by the main loop.
-                                           save_figure_funct saves the full/map-only images and the existing .txt command recipe.
+                                           save_figure_funct saves the full/map-only images and a .txt recipe with a draft
+                                           current-plot command above the unchanged legacy text (see COMMAND_LINE_GUIDE.txt).
                                            Map-only exports fit the map, its labels/colourbar and in-map overlays;
                                            other axes are hidden temporarily and their original visibility is restored.
   lib_timing                               --do_timer / --do_memory CSV timing and memory log (see COMMAND_LINE_GUIDE.txt).

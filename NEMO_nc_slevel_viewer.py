@@ -3225,7 +3225,7 @@ def nemo_slice_zlev(config = 'amm7',
                     justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
                     clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
                     Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
-                    Obs_Type_load_dict=Obs_Type_load_dict)
+                    Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st)
 
                 if just_plt_cnt == len(just_plt_vals): return 
 
@@ -5172,7 +5172,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
                                 clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
                                 Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
-                                Obs_Type_load_dict=Obs_Type_load_dict)
+                                Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st)
 
                         elif but_name in mode_name_lst:
                             ###cp# Time transport: loop forwards/backwards (Loop), or stop / step one frame / jump to first / last (Click).

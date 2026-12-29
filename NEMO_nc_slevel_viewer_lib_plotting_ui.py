@@ -17,6 +17,7 @@ import matplotlib
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 
 import glob,argparse,textwrap
+import shlex
 
 computername = socket.gethostname()
 comp = 'linux'
@@ -135,6 +136,79 @@ def indices_from_ginput_ax(ax,clii,cljj,thd,ew_line_x = None,ew_line_y = None,ns
     return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval
 
 
+def build_figure_recipe(*,fname_dict,Dataset_lst,configd,dataset_lab_d,thd,gr_1st,
+                        var,ii,jj,ti,zz,z_meth,secdataset_proc,xlim,ylim,zlim_max,
+                        clim,clim_sym,clim_pair,do_grad,vis_curr,Time_Diff,resample_freq,
+                        fig_dir,fig_lab,fig_cutout,fig_fname_lab,do_Obs,
+                        Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict):
+    """Build the draft shell command for the current selection, not the legacy batch."""
+    header = [
+        '# ===== BEGIN DRAFT RECIPE: CURRENT PLOT =====',
+        '# Work in progress: this is not yet a complete record of every viewer setting.',
+        '# Copy only this command; the unchanged legacy recipe below is reference text.',
+        '# Use the same Python/scitools environment and configuration CSVs.',
+        '# Input lists are already file-thinned; --trim_files False prevents thinning twice.',
+        '# Spatial bounds below use the resolved index ranges, not the original lon/lat request.',
+        '# Replay output goes into a recipe_replay subdirectory to protect the original images.',
+        '# Not yet captured: custom dimensions/renames/time definitions, EOS, lead-time and',
+        '# tidal/ensemble selections, regrid settings, contours/Hovmoller/mask toggles,',
+        '# colormap changes, panel visibility and other interactive styling.',
+        '# Automatic colour limits will be recalculated; explicit --clim values are retained.',
+    ]
+    primary_files = '\n'.join(glob.escape(os.path.abspath(path)) for path in fname_dict['Dataset 1'][gr_1st])
+    command = [[sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                           'NEMO_nc_slevel_viewer.py'),
+                configd[1], primary_files]]
+    for dataset in Dataset_lst:
+        number = int(dataset[8:])
+        if number != 1:
+            command.append(['--configs', number, configd[number]])
+        command.append(['--datlabs', number, dataset_lab_d[dataset]])
+        for grid, paths in fname_dict[dataset].items():
+            if number == 1 and grid == gr_1st:
+                continue
+            command.append(['--files', number, grid,
+                            '\n'.join(glob.escape(os.path.abspath(path)) for path in paths)])
+        thinning = thd[number]
+        command.append(['--th', number, 'dxy', thinning['dx']])
+        if thinning['dx'] != thinning['dy']:
+            header.append('# WARNING: asymmetric dx/dy thinning cannot be replayed by the current --th parser.')
+        for option in ('x0', 'x1', 'y0', 'y1', 'cutx0', 'cutx1', 'cuty0', 'cuty1',
+                       'pxy', 'f0', 'f1', 'df'):
+            if option in thinning and thinning[option] is not None:
+                command.append(['--th', number, option, thinning[option]])
+    command.extend([
+        ['--gr_1st', gr_1st], ['--trim_files', False], ['--trim_extra_files', False],
+        ['--var', var], ['--ii', ii], ['--jj', jj], ['--ti', ti], ['--zz', zz],
+        ['--secdataset_proc', secdataset_proc], ['--do_grad', do_grad],
+        ['--vis_curr', int(vis_curr)], ['--clim_sym', clim_sym], ['--clim_pair', clim_pair],
+        ['--Time_Diff', Time_Diff], ['--xlim', *xlim], ['--ylim', *ylim],
+        ['--fig_dir', os.path.abspath(os.path.join(fig_dir, 'recipe_replay'))],
+        ['--fig_lab', fig_lab], ['--fig_cutout', fig_cutout],
+    ])
+    if zlim_max is not None:
+        command.append(['--zlim_max', zlim_max])
+    if clim is not None:
+        command.append(['--clim', *np.asarray(clim).ravel()])
+    if resample_freq is not None:
+        command.append(['--resample_freq', resample_freq])
+    if fig_fname_lab is not None:
+        command.append(['--fig_fname_lab', fig_fname_lab])
+    if do_Obs:
+        header.append('# WARNING: observation input files, selected profile and remaining observation options are not yet captured.')
+        command.extend([['--Obs_pair_loc', Obs_pair_loc], ['--Obs_AbsAnom', Obs_AbsAnom]])
+        hidden_types = [name for name in Obs_Type_load_lst if not Obs_Type_load_dict[name]]
+        if hidden_types:
+            command.append(['--Obs_type_hide', *hidden_types])
+    command.extend([
+        ['--justplot', True], ['--justplot_date_ind', ti],
+        ['--justplot_secdataset_proc', secdataset_proc],
+        ['--justplot_z_meth_zz', '%s:%s' % (z_meth, zz)],
+    ])
+    text = ' \\\n    '.join(' '.join(shlex.quote(str(value)) for value in group) for group in command)
+    return '\n'.join(header) + '\n\n' + text + '\n\n# ===== END DRAFT RECIPE =====\n'
+
+
 ###cp# Save the current view and a command-line recipe, temporarily hiding interactive controls.
 def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_dict,resample_freq,
                       fig_lab,var,thd,ii,jj,ti,zz,z_meth,do_grad,dataset_lab_d,load_second_files,
@@ -143,7 +217,7 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
                       figsuptitfontsize,time_datetime,date_fmt,configd,zlim_max,lon_d,lat_d,
                       cur_xlim,cur_ylim,vis_curr,fname_dict,justplot_secdataset_proc,
                       justplot_z_meth_zz,clim_sym,clim_pair,clim,Time_Diff,do_Obs,
-                      Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict):
+                      Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict,gr_1st):
 
 
     figdpi = 90
@@ -258,6 +332,16 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
 
     fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=figsuptitfontsize)
 
+    draft_recipe = build_figure_recipe(
+        fname_dict=fname_dict,Dataset_lst=Dataset_lst,configd=configd,dataset_lab_d=dataset_lab_d,
+        thd=thd,gr_1st=gr_1st,var=var,ii=ii,jj=jj,ti=ti,zz=zz,z_meth=z_meth,
+        secdataset_proc=secdataset_proc,xlim=fig.axes[0].get_xlim(),ylim=fig.axes[0].get_ylim(),
+        zlim_max=zlim_max,clim=clim,clim_sym=clim_sym,clim_pair=clim_pair,do_grad=do_grad,
+        vis_curr=vis_curr,Time_Diff=Time_Diff,resample_freq=resample_freq,fig_dir=fig_dir,
+        fig_lab=fig_lab,fig_cutout=fig_cutout,fig_fname_lab=fig_fname_lab,do_Obs=do_Obs,
+        Obs_AbsAnom=Obs_AbsAnom,Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst,
+        Obs_Type_load_dict=Obs_Type_load_dict)
+
     try:
 
 
@@ -363,9 +447,10 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
         arg_output_text = arg_output_text + ' --justplot True' 
 
 
-        fid = open(fig_out_name + '.txt','w')
-        fid.write(arg_output_text)
-        fid.close()
+        with open(fig_out_name + '.txt','w') as fid:
+            fid.write(draft_recipe)
+            fid.write('\n# ===== LEGACY RECIPE BELOW: UNCHANGED REFERENCE TEXT =====\n\n')
+            fid.write(arg_output_text)
         
         print(' ')
         print(fig_out_name + '.png')
@@ -374,8 +459,8 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
             print(fig_out_name + '_map_only.png')
         print(' ')
 
-    except:
-        pdb.set_trace()
+    except Exception as error:
+        raise RuntimeError('Could not write figure recipe %s.txt' % fig_out_name) from error
 
 
 def scale_color_map(base_cmap):

@@ -396,6 +396,19 @@ positional input and for each additional grid. Then map the dimensions with
     --fig_fname_lab LABEL
         Additional label appended to generated figure names.
 
+    Saved figure .txt recipes
+        Each recipe starts with a clearly labelled DRAFT command for the current
+        plot, followed by the unchanged LEGACY recipe for comparison. Copy only
+        the draft command; do not run the whole .txt file as a shell script.
+        The draft records the resolved input files, per-dataset thinning,
+        current variable/location/time/depth/comparison, map extent, explicit
+        colour limits and output options. It disables further file trimming
+        because the recorded file lists have already been trimmed.
+        Replay images go into a recipe_replay subdirectory of the original
+        output directory. This is a first pass, not an exact replay guarantee:
+        the header lists settings that are not yet captured, including
+        observation inputs and specialist/interactive display settings.
+
     --fig_cutout True|False
         Remove interactive controls from saved figures. Defaults to True.
 
