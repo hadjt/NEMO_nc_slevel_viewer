@@ -13,7 +13,7 @@ import time
 import argparse
 import textwrap
 import psutil
-from NEMO_nc_slevel_viewer_lib_timing import TimingLog,snapshot_state,infer_trigger,sub_enable,sub_drain
+from NEMO_nc_slevel_viewer_lib_timing import TimingLog,snapshot_state,infer_trigger,sub_enable,sub_drain,timed_user_wait
 
 from scipy.interpolate import griddata
 
@@ -44,7 +44,7 @@ from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
-from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax
+from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax, save_figure_funct
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
 from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
@@ -1503,230 +1503,6 @@ def nemo_slice_zlev(config = 'amm7',
     init_timer.append((datetime.now(),'Create inner functions'))
 
 
-    ###cp# Save the current view and a command-line recipe, temporarily hiding interactive controls.
-    def save_figure_funct():
-
-
-        figdpi = 90
-        if not os.path.exists(fig_dir):
-            os.makedirs(fig_dir)
-
-        secdataset_proc_figname = ''
-
-        if secdataset_proc in Dataset_lst:
-            secdataset_proc_figname = '%s'%(secdataset_proc.replace('Dataset ','Datset_'))
-        else:
-            tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
-
-            #if tmpdataset_oper == '-':
-            #    secdataset_proc_figname = 'Diff_%s-%s'%(tmpdatasetnum_1,tmpdatasetnum_2)
-            if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']:
-                secdataset_proc_figname = 'Diff_%s%s%s'%(tmpdatasetnum_1,tmpdataset_oper,tmpdatasetnum_2)
-        
-        if resample_freq is None:
-            fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1i_%s'%(      fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,secdataset_proc_figname)
-        else:
-            fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1ir%s_%s'%(fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,resample_freq,secdataset_proc_figname)
-        
-
-        for tmp_datstr in Dataset_lst:
-            fig_out_name = fig_out_name + '_d%s_%s'%(tmp_datstr[-1],dataset_lab_d[tmp_datstr])
-        
-
-
-
-        fig_tit_str_lab = ''
-        if load_second_files == False:
-            fig_tit_str_lab = dataset_lab_d['Dataset 1']
-        else:
-            if secdataset_proc in Dataset_lst:
-                fig_tit_str_lab = '%s'%dataset_lab_d[secdataset_proc]
-            else:
-                tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
-
-                if tmpdataset_oper == '-':
-                    fig_tit_str_lab = '%s minus %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
-                elif tmpdataset_oper == '/':
-                    fig_tit_str_lab = '%s over %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
-                elif tmpdataset_oper == '%':
-                    fig_tit_str_lab = '%s percent diff %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
-        
-        
-
-        fig.suptitle( fig_tit_str_lab, fontsize=14)
-
-
-        fig_out_name = fig_out_name.replace(' ','_')
-
-        print(func_but_text_han.keys())
-        print(func_but_line_han.keys())
-
-
-        if fig_fname_lab is not None:
-            fig_out_name = '%s_%s'%(fig_out_name,fig_fname_lab)
-
-
-        for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(False)
-        for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(False)
-
-    
-        if fig_cutout:
-            fig_also_cutout_map_only = True
-
-
-            bbox_cutout_pos = [[(but_x1+0.01), (0.066)],[(func_but_x0-0.01),0.965]]
-                                     #            
-            bbox_cutout_pos_inches = [[fig.get_figwidth()*(but_x1+0.01), fig.get_figheight()*(0.066)],[fig.get_figwidth()*(func_but_x0),fig.get_figheight()]]
-            bbox_inches =  matplotlib.transforms.Bbox(bbox_cutout_pos_inches)
-            
-            if verbose_debugging: print('Save Figure: bbox_cutout_pos',bbox_cutout_pos, datetime.now())
-            fig.savefig(fig_out_name+ '.png',bbox_inches = bbox_inches, dpi = figdpi)
-            if fig_also_cutout_map_only:
-
-                #half way between the left edge of the Map axes, and the hov axes
-                map_x1_midpoint = (fig.axes[0].get_position().x1 + fig.axes[3].get_position().x0)/2 
-                fig_px_height = fig.get_figheight()*plt.rcParams['figure.dpi']
-                fig_px_width = fig.get_figwidth()*plt.rcParams['figure.dpi']
-
-                map_cbar_x1 = cbarax[0].get_tightbbox().x1/fig_px_width
-
-                map_only_x1 = map_cbar_x1
-                bbox_cutout_pos_inches_map_only = [[fig.get_figwidth()*(but_x1+0.01), fig.get_figheight()*(0.066)],[fig.get_figwidth()*(map_only_x1),fig.get_figheight()*((fig.axes[0].get_position().y1+1)/2)]]
-                bbox_inches_map_only =  matplotlib.transforms.Bbox(bbox_cutout_pos_inches_map_only)
-                
-                fig.savefig(fig_out_name+ '_map_only.png',bbox_inches = bbox_inches_map_only, dpi = figdpi)
-          
-        else:
-            fig.savefig(fig_out_name+ '.png', dpi = figdpi)
-
-
-        for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(True)
-        for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(True)
-
-
-        fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=figsuptitfontsize)
-
-        try:
-
-
-            arg_output_text = 'flist1=$(echo "/dir1/file0[4-7]??_*.nc")\n'
-            arg_output_text = arg_output_text + 'flist2=$(echo "/dir2/file0[4-7]??_*.nc")\n'
-            arg_output_text = arg_output_text + '\n'
-            arg_output_text = arg_output_text + "justplot_date_ind='%s,%s'\n"%(time_datetime[ti].strftime(date_fmt),time_datetime[ti].strftime(date_fmt))
-            arg_output_text = arg_output_text + "justplot_z_meth_zz='ss:0,nb:0,df:0'\n"
-            arg_output_text = arg_output_text + "justplot_secdataset_proc='Dataset_1,Dataset_2,Dat2-Dat1'\n"
-            
-            arg_output_text = arg_output_text + '\n\n\n'
-
-            arg_output_text = arg_output_text + 'python NEMO_nc_slevel_viewer.py %s'%configd[1]
-            arg_output_text = arg_output_text + ' "$flist1" '
-            if zlim_max is not None:arg_output_text = arg_output_text + ' --zlim_max %i'%zlim_max
-            arg_output_text = arg_output_text + ' --th 1 dxy %i'%thd[1]['dx']
-            arg_output_text = arg_output_text + ' --th 1 df %i'%thd[1]['df']
-            #arg_output_text = arg_output_text + ' --datlab 1 %s'%dataset_lab_d['Dataset 1']
-            arg_output_text = arg_output_text + ' --lon %f'%lon_d[1][jj,ii]
-            arg_output_text = arg_output_text + ' --lat %f'%lat_d[1][jj,ii]
-            if cur_xlim is not None: arg_output_text = arg_output_text + ' --xlim %f %f'%(cur_xlim[0],cur_xlim[1])
-            if cur_ylim is not None: arg_output_text = arg_output_text + ' --ylim %f %f'%(cur_ylim[0],cur_ylim[1])
-            arg_output_text = arg_output_text + ' --date_ind %s'%time_datetime[ti].strftime(date_fmt)
-            arg_output_text = arg_output_text + ' --date_fmt %s'%date_fmt
-            arg_output_text = arg_output_text + ' --var %s'%var
-            #arg_output_text = arg_output_text + ' --z_meth %s'%z_meth
-            arg_output_text = arg_output_text + ' --zz %s'%zz
-            arg_output_text = arg_output_text + ' --do_grad %1i'%do_grad
-            #arg_output_text = arg_output_text + ' --clim_sym %s'%clim_sym
-            arg_output_text = arg_output_text + ' --vis_curr %s'%vis_curr
-            
-            for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
-                if tmp_datstr_ii>0:
-                    arg_output_text = arg_output_text + ' --config %i %s'%(tmp_datstr_ii+1,configd[tmp_datstr_ii+1])
-                
-            for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
-                arg_output_text = arg_output_text + ' --datlab %i %s'%(tmp_datstr_ii+1,dataset_lab_d[tmp_datstr]) 
-                
-
-            for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
-                for tmpgrss in fname_dict[tmp_datstr].keys():
-                    if (tmp_datstr_ii == 0) & (tmpgrss == 'T'): continue
-                    arg_output_text = arg_output_text + ' --file %i %s "$file_%i_%s"'%(tmp_datstr_ii+1,tmpgrss,tmp_datstr_ii+1,tmpgrss) 
-                  
-            del(tmp_datstr_ii)
-            del(tmp_datstr)
-            del(tmpgrss)
-
-            arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
-            
-            arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
-            arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
-            arg_output_text = arg_output_text + ' --justplot True'       
-            arg_output_text = arg_output_text + '\n\n\n'      
-
-      
-            for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
-                
-                for tmpthfss in ['x0','x1','y0','y1', 'pxy','f0','f1','df']:
-                    tmpthout = thd[tmp_datstr_ii+1][tmpthfss]
-                    if tmpthout is None: tmpthout = 'None'
-                    arg_output_text = arg_output_text + ' --th %i %s %s'%(tmp_datstr_ii+1,tmpthfss,tmpthout) 
-                
-            del(tmp_datstr_ii)
-            del(tmp_datstr)
-            del(tmpthfss)
-
-
-            arg_output_text = arg_output_text + '\n\n\n'
-
-            if zlim_max is not None:arg_output_text = arg_output_text + ' --zlim_max %i'%zlim_max
-            arg_output_text = arg_output_text + ' --lon %f'%lon_d[1][jj,ii]
-            arg_output_text = arg_output_text + ' --lat %f'%lat_d[1][jj,ii]
-            if cur_xlim is not None: arg_output_text = arg_output_text + ' --xlim %f %f'%(cur_xlim[0],cur_xlim[1])
-            if cur_ylim is not None: arg_output_text = arg_output_text + ' --ylim %f %f'%(cur_ylim[0],cur_ylim[1])
-            arg_output_text = arg_output_text + ' --var %s'%var
-            arg_output_text = arg_output_text + ' --zz %s'%zz
-            arg_output_text = arg_output_text + ' --do_grad %1i'%do_grad
-            arg_output_text = arg_output_text + ' --clim_sym %s'%clim_sym
-            arg_output_text = arg_output_text + ' --vis_curr %s'%vis_curr
-            
-            arg_output_text = arg_output_text + ' --clim_pair %s'%clim_pair
-            if clim is not None: arg_output_text = arg_output_text + ' --clim %s'%clim
-            arg_output_text = arg_output_text + ' --Time_Diff %s'%Time_Diff
-            if do_Obs:
-                arg_output_text = arg_output_text + ' --Obs_hide_edges %s'%Obs_AbsAnom
-                arg_output_text = arg_output_text + ' --Obs_pair_loc %s'%Obs_pair_loc
-                arg_output_text = arg_output_text + ' --Obs_AbsAnom %s'%Obs_AbsAnom
-
-                just_out_Obs_Type_load_str = ''
-                for Obs_Type_var in Obs_Type_load_lst: 
-                    if Obs_Type_load_dict[Obs_Type_var] == False:
-                        just_out_Obs_Type_load_str =  '%s %s'%(just_out_Obs_Type_load_str,Obs_Type_var )
-                if just_out_Obs_Type_load_str != '':
-                    arg_output_text = arg_output_text + ' --Obs_type_hide%s'%just_out_Obs_Type_load_str
-
-
-
-            arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
-            
-            arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
-            arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
-            arg_output_text = arg_output_text + ' --justplot True' 
-
-
-            fid = open(fig_out_name + '.txt','w')
-            fid.write(arg_output_text)
-            fid.close()
-            
-            print(' ')
-            print(fig_out_name + '.png')
-            print(fig_out_name + '.txt')
-            if fig_also_cutout_map_only:
-                print(fig_out_name + '_map_only.png')
-            print(' ')
-
-        except:
-            pdb.set_trace()
-
-
-
     ###########################################################################
     # Inner functions defined
     ###########################################################################
@@ -1798,20 +1574,6 @@ def nemo_slice_zlev(config = 'amm7',
     timer_action = 'startup'
     if verbose_debugging:
         do_timer = True
-
-    def timed_user_wait(label, func, *args, **kwargs):
-        if do_timer:
-            mark = ('User wait: %s start' % label, datetime.now())
-            if do_memory:
-                mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
-            timer_lst.append(mark)
-        result = func(*args, **kwargs)
-        if do_timer:
-            mark = ('User wait: %s end' % label, datetime.now())
-            if do_memory:
-                mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
-            timer_lst.append(mark)
-        return result
 
     init_timer.append((datetime.now(),'Starting While Loop'))
    
@@ -3387,7 +3149,7 @@ def nemo_slice_zlev(config = 'amm7',
                     # the click that exited Loop is already in mouse_info, so use it instead of waiting for another
                     if not exit_click:
                         buttonpress = True
-                        while buttonpress: buttonpress = timed_user_wait('button press', plt.waitforbuttonpress)
+                        while buttonpress: buttonpress = timed_user_wait('button press', plt.waitforbuttonpress, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
                     tmp_press = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                    
 
@@ -3446,7 +3208,24 @@ def nemo_slice_zlev(config = 'amm7',
                 clickax = fig.add_axes([0,0,0.001,0.001], frameon=False)
                 clickax.axis('off')
    
-                save_figure_funct()
+                save_figure_funct(
+                    fig_dir=fig_dir,secdataset_proc=secdataset_proc,Dataset_lst=Dataset_lst,
+                    dataset_diff_oper_dict=dataset_diff_oper_dict,resample_freq=resample_freq,
+                    fig_lab=fig_lab,var=var,thd=thd,ii=ii,jj=jj,ti=ti,zz=zz,z_meth=z_meth,
+                    do_grad=do_grad,dataset_lab_d=dataset_lab_d,load_second_files=load_second_files,
+                    tmpdataset_1=tmpdataset_1 if load_second_files and secdataset_proc not in Dataset_lst else None,
+                    tmpdataset_2=tmpdataset_2 if load_second_files and secdataset_proc not in Dataset_lst else None,
+                    fig=fig,func_but_text_han=func_but_text_han,func_but_line_han=func_but_line_han,
+                    fig_fname_lab=fig_fname_lab,fig_cutout=fig_cutout,but_x1=but_x1,func_but_x0=func_but_x0,
+                    verbose_debugging=verbose_debugging,cbarax=cbarax if fig_cutout else None,
+                    fig_tit_str_int=fig_tit_str_int,figsuptitfontsize=figsuptitfontsize,
+                    time_datetime=time_datetime,date_fmt=date_fmt,configd=configd,zlim_max=zlim_max,
+                    lon_d=lon_d,lat_d=lat_d,cur_xlim=cur_xlim,cur_ylim=cur_ylim,vis_curr=vis_curr,
+                    fname_dict=fname_dict,justplot_secdataset_proc=justplot_secdataset_proc,
+                    justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
+                    clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
+                    Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
+                    Obs_Type_load_dict=Obs_Type_load_dict)
 
                 if just_plt_cnt == len(just_plt_vals): return 
 
@@ -3721,7 +3500,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 plt.sca(clickax)
                                 buttonpress = True
-                                while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress)
+                                while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
                                 tmpzoom0 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                 del(buttonpress)
 
@@ -3750,7 +3529,7 @@ def nemo_slice_zlev(config = 'amm7',
                                             if verbose_debugging: print('Canvas drawn and flushed', datetime.now())
 
                                     buttonpress = True
-                                    while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress)
+                                    while buttonpress: buttonpress = timed_user_wait('zoom button press', plt.waitforbuttonpress, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
                                     tmpzoom1 = [[mouse_info['x']/(fig.get_window_extent().x1),mouse_info['y']/(fig.get_window_extent().y1)]]
                                     del(buttonpress)
 
@@ -3868,7 +3647,7 @@ def nemo_slice_zlev(config = 'amm7',
                             if mouse_info['button'].name == 'LEFT':
 
                                 # select the Help with ginput
-                                tmphelploc = timed_user_wait('help point selection', plt.ginput, 1)
+                                tmphelploc = timed_user_wait('help point selection', plt.ginput, 1, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
 
                                 # convert to the nearest model grid box                            
                                 helploc_ii, helploc_jj, = tmphelploc[0][0],tmphelploc[0][1]
@@ -3929,7 +3708,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 (obs_z_sel,obs_obs_sel,obs_mod_sel,obs_lon_sel,obs_lat_sel,
                                     obs_stat_id_sel,obs_stat_type_sel,obs_stat_time_sel,obs_load_sel) = obs_reset_sel(Dataset_lst)
                                 # select the observation with ginput
-                                tmpobsloc = timed_user_wait('observation point selection', plt.ginput, 1)
+                                tmpobsloc = timed_user_wait('observation point selection', plt.ginput, 1, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
 
                                 # convert to the nearest model grid box
                                 # if fig zorder = -5
@@ -4110,7 +3889,7 @@ def nemo_slice_zlev(config = 'amm7',
                                     while close_tdax == False:
 
                                         # get click location
-                                        tmptdbutloc = timed_user_wait('time-depth window click', plt.ginput, 1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
+                                        tmptdbutloc = timed_user_wait('time-depth window click', plt.ginput, 1, timeout = 3, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory) #[(0.3078781362007169, 0.19398809523809524)]
                                                 
                                         #pdb.set_trace()
                                         if len(tmptdbutloc)!=1:
@@ -4159,7 +3938,7 @@ def nemo_slice_zlev(config = 'amm7',
 
                                 tmp_xsect_jjii_npnt = 0
                                 while tmp_xsect_jjii_npnt<2:
-                                    xsectloc_lst = timed_user_wait('cross-section points', plt.ginput, -1)
+                                    xsectloc_lst = timed_user_wait('cross-section points', plt.ginput, -1, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
                                     tmp_xsect_jjii_npnt = len(xsectloc_lst)
                                     if tmp_xsect_jjii_npnt<2:
                                         print('Xsect: you must select at least 2 points. You have selected %i points'%tmp_xsect_jjii_npnt)
@@ -4560,7 +4339,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 while close_xsax == False:
 
                                     # get click location
-                                    tmpxsbutloc = timed_user_wait('cross-section window click', plt.ginput, 1, timeout = 3) #[(0.3078781362007169, 0.19398809523809524)]
+                                    tmpxsbutloc = timed_user_wait('cross-section window click', plt.ginput, 1, timeout = 3, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory) #[(0.3078781362007169, 0.19398809523809524)]
                                             
                                     #pdb.set_trace()
                                     if len(tmpxsbutloc)!=1:
@@ -4734,7 +4513,7 @@ def nemo_slice_zlev(config = 'amm7',
                                 
                                 #flush canvas
                                 fig.canvas.flush_events()
-                                tmpczoom = timed_user_wait('colour-limit points', plt.ginput, 2)
+                                tmpczoom = timed_user_wait('colour-limit points', plt.ginput, 2, timer_lst=timer_lst, do_timer=do_timer, do_memory=do_memory)
                                 clim = np.array([tmpczoom[0][1],tmpczoom[1][1]])
                                 clim.sort()
 
@@ -5376,7 +5155,24 @@ def nemo_slice_zlev(config = 'amm7',
                             reload_ts = True
                         elif but_name in ['Save Figure']:                        
                             ###cp# Save through the same figure-export helper used by external callers.
-                            save_figure_funct()
+                            save_figure_funct(
+                                fig_dir=fig_dir,secdataset_proc=secdataset_proc,Dataset_lst=Dataset_lst,
+                                dataset_diff_oper_dict=dataset_diff_oper_dict,resample_freq=resample_freq,
+                                fig_lab=fig_lab,var=var,thd=thd,ii=ii,jj=jj,ti=ti,zz=zz,z_meth=z_meth,
+                                do_grad=do_grad,dataset_lab_d=dataset_lab_d,load_second_files=load_second_files,
+                                tmpdataset_1=tmpdataset_1 if load_second_files and secdataset_proc not in Dataset_lst else None,
+                                tmpdataset_2=tmpdataset_2 if load_second_files and secdataset_proc not in Dataset_lst else None,
+                                fig=fig,func_but_text_han=func_but_text_han,func_but_line_han=func_but_line_han,
+                                fig_fname_lab=fig_fname_lab,fig_cutout=fig_cutout,but_x1=but_x1,func_but_x0=func_but_x0,
+                                verbose_debugging=verbose_debugging,cbarax=cbarax if fig_cutout else None,
+                                fig_tit_str_int=fig_tit_str_int,figsuptitfontsize=figsuptitfontsize,
+                                time_datetime=time_datetime,date_fmt=date_fmt,configd=configd,zlim_max=zlim_max,
+                                lon_d=lon_d,lat_d=lat_d,cur_xlim=cur_xlim,cur_ylim=cur_ylim,vis_curr=vis_curr,
+                                fname_dict=fname_dict,justplot_secdataset_proc=justplot_secdataset_proc,
+                                justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
+                                clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
+                                Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
+                                Obs_Type_load_dict=Obs_Type_load_dict)
 
                         elif but_name in mode_name_lst:
                             ###cp# Time transport: loop forwards/backwards (Loop), or stop / step one frame / jump to first / last (Click).

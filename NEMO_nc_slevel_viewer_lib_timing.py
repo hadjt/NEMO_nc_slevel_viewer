@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import datetime
 
 import numpy as np
+import psutil
 
 STATE_NAMES = ['var', 'ti', 'zz', 'ii', 'jj', 'ldi', 'xlim', 'ylim', 'secdataset_proc', 'hov_time', 'do_cont', 'do_grad',
                'z_meth', 'regrid_meth', 'Sec_regrid', 'Time_Diff', 'do_mask']
@@ -36,6 +37,21 @@ def sub_drain():
     """Return and clear the recorded sub-stage marks."""
     marks, _sub['marks'] = _sub['marks'], []
     return marks
+
+
+def timed_user_wait(label, func, *args, timer_lst, do_timer, do_memory, **kwargs):
+    if do_timer:
+        mark = ('User wait: %s start' % label, datetime.now())
+        if do_memory:
+            mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
+        timer_lst.append(mark)
+    result = func(*args, **kwargs)
+    if do_timer:
+        mark = ('User wait: %s end' % label, datetime.now())
+        if do_memory:
+            mark += (psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024,)
+        timer_lst.append(mark)
+    return result
 
 
 def snapshot_state(local_vars):

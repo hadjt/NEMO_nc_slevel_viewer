@@ -11,6 +11,7 @@ import xarray
 import csv
 
 import matplotlib.pyplot as plt
+import matplotlib
 
 
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
@@ -25,8 +26,10 @@ from scipy.interpolate import griddata
 
 try:
     from .NEMO_nc_slevel_viewer_lib_grid_coordinates import ind_from_lon_lat
+    from .NEMO_nc_slevel_viewer_lib_regrid import split_secdataset_proc
 except ImportError:
     from NEMO_nc_slevel_viewer_lib_grid_coordinates import ind_from_lon_lat
+    from NEMO_nc_slevel_viewer_lib_regrid import split_secdataset_proc
 
 
 RotNPole_lon = 177.5
@@ -130,6 +133,249 @@ def indices_from_ginput_ax(ax,clii,cljj,thd,ew_line_x = None,ew_line_y = None,ns
 
 
     return sel_ax,sel_ii,sel_jj,sel_ti,sel_zz,xlocval,ylocval
+
+
+###cp# Save the current view and a command-line recipe, temporarily hiding interactive controls.
+def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_dict,resample_freq,
+                      fig_lab,var,thd,ii,jj,ti,zz,z_meth,do_grad,dataset_lab_d,load_second_files,
+                      tmpdataset_1,tmpdataset_2,fig,func_but_text_han,func_but_line_han,fig_fname_lab,
+                      fig_cutout,but_x1,func_but_x0,verbose_debugging,cbarax,fig_tit_str_int,
+                      figsuptitfontsize,time_datetime,date_fmt,configd,zlim_max,lon_d,lat_d,
+                      cur_xlim,cur_ylim,vis_curr,fname_dict,justplot_secdataset_proc,
+                      justplot_z_meth_zz,clim_sym,clim_pair,clim,Time_Diff,do_Obs,
+                      Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict):
+
+
+    figdpi = 90
+    if not os.path.exists(fig_dir):
+        os.makedirs(fig_dir)
+
+    secdataset_proc_figname = ''
+
+    if secdataset_proc in Dataset_lst:
+        secdataset_proc_figname = '%s'%(secdataset_proc.replace('Dataset ','Datset_'))
+    else:
+        tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
+
+        #if tmpdataset_oper == '-':
+        #    secdataset_proc_figname = 'Diff_%s-%s'%(tmpdatasetnum_1,tmpdatasetnum_2)
+        if tmpdataset_oper in dataset_diff_oper_dict['oper_lst']:
+            secdataset_proc_figname = 'Diff_%s%s%s'%(tmpdatasetnum_1,tmpdataset_oper,tmpdatasetnum_2)
+    
+    if resample_freq is None:
+        fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1i_%s'%(      fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,secdataset_proc_figname)
+    else:
+        fig_out_name = '%s/output_%s_%s_th%02ifth%02ii%04ij%04it%03iz%03i%sg%1ir%s_%s'%(fig_dir,fig_lab,var,thd[1]['dx'],thd[1]['df'],ii,jj,ti,zz,z_meth,do_grad,resample_freq,secdataset_proc_figname)
+    
+
+    for tmp_datstr in Dataset_lst:
+        fig_out_name = fig_out_name + '_d%s_%s'%(tmp_datstr[-1],dataset_lab_d[tmp_datstr])
+    
+
+
+
+    fig_tit_str_lab = ''
+    if load_second_files == False:
+        fig_tit_str_lab = dataset_lab_d['Dataset 1']
+    else:
+        if secdataset_proc in Dataset_lst:
+            fig_tit_str_lab = '%s'%dataset_lab_d[secdataset_proc]
+        else:
+            tmpdatasetnum_1,tmpdatasetnum_2,tmpdataset_oper = split_secdataset_proc(secdataset_proc,dataset_diff_oper_dict['oper_lst'])
+
+            if tmpdataset_oper == '-':
+                fig_tit_str_lab = '%s minus %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
+            elif tmpdataset_oper == '/':
+                fig_tit_str_lab = '%s over %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
+            elif tmpdataset_oper == '%':
+                fig_tit_str_lab = '%s percent diff %s'%(dataset_lab_d[tmpdataset_1],dataset_lab_d[tmpdataset_2])
+    
+    
+
+    fig.suptitle( fig_tit_str_lab, fontsize=14)
+
+
+    fig_out_name = fig_out_name.replace(' ','_')
+
+    print(func_but_text_han.keys())
+    print(func_but_line_han.keys())
+
+
+    if fig_fname_lab is not None:
+        fig_out_name = '%s_%s'%(fig_out_name,fig_fname_lab)
+
+
+    for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(False)
+    for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(False)
+
+
+    if fig_cutout:
+        fig_also_cutout_map_only = True
+
+
+        bbox_cutout_pos = [[(but_x1+0.01), (0.066)],[(func_but_x0-0.01),0.965]]
+                                 #            
+        bbox_cutout_pos_inches = [[fig.get_figwidth()*(but_x1+0.01), fig.get_figheight()*(0.066)],[fig.get_figwidth()*(func_but_x0),fig.get_figheight()]]
+        bbox_inches =  matplotlib.transforms.Bbox(bbox_cutout_pos_inches)
+        
+        if verbose_debugging: print('Save Figure: bbox_cutout_pos',bbox_cutout_pos, datetime.now())
+        fig.savefig(fig_out_name+ '.png',bbox_inches = bbox_inches, dpi = figdpi)
+        if fig_also_cutout_map_only:
+
+            map_ax = fig.axes[0]
+            map_position = map_ax.get_position()
+            map_axes = [map_ax, cbarax[0]]
+            # Keep in-map overlays, such as the observation colourbar.
+            for tmpax in fig.axes:
+                if tmpax not in map_axes and all(
+                    map_position.contains(x, y) for x, y in tmpax.get_position().get_points()
+                ):
+                    map_axes.append(tmpax)
+            other_axes = [(tmpax, tmpax.get_visible()) for tmpax in fig.axes if tmpax not in map_axes]
+            try:
+                for tmpax, was_visible in other_axes:
+                    tmpax.set_visible(False)
+                fig.canvas.draw()
+                renderer = fig.canvas.get_renderer()
+                map_bounds = [
+                    tmpax.get_tightbbox(renderer) for tmpax in map_axes if tmpax.get_visible()
+                ]
+                bbox_inches_map_only = matplotlib.transforms.Bbox.union(
+                    [bounds for bounds in map_bounds if bounds is not None]
+                ).transformed(fig.dpi_scale_trans.inverted()).padded(0.05)
+                fig.savefig(fig_out_name+ '_map_only.png',bbox_inches = bbox_inches_map_only, dpi = figdpi)
+            finally:
+                for tmpax, was_visible in other_axes:
+                    tmpax.set_visible(was_visible)
+      
+    else:
+        fig.savefig(fig_out_name+ '.png', dpi = figdpi)
+
+
+    for ss in func_but_text_han.keys():func_but_text_han[ss].set_visible(True)
+    for ss in func_but_line_han.keys():func_but_line_han[ss][0].set_visible(True)
+
+
+    fig.suptitle(fig_tit_str_int + '\n' + fig_tit_str_lab, fontsize=figsuptitfontsize)
+
+    try:
+
+
+        arg_output_text = 'flist1=$(echo "/dir1/file0[4-7]??_*.nc")\n'
+        arg_output_text = arg_output_text + 'flist2=$(echo "/dir2/file0[4-7]??_*.nc")\n'
+        arg_output_text = arg_output_text + '\n'
+        arg_output_text = arg_output_text + "justplot_date_ind='%s,%s'\n"%(time_datetime[ti].strftime(date_fmt),time_datetime[ti].strftime(date_fmt))
+        arg_output_text = arg_output_text + "justplot_z_meth_zz='ss:0,nb:0,df:0'\n"
+        arg_output_text = arg_output_text + "justplot_secdataset_proc='Dataset_1,Dataset_2,Dat2-Dat1'\n"
+        
+        arg_output_text = arg_output_text + '\n\n\n'
+
+        arg_output_text = arg_output_text + 'python NEMO_nc_slevel_viewer.py %s'%configd[1]
+        arg_output_text = arg_output_text + ' "$flist1" '
+        if zlim_max is not None:arg_output_text = arg_output_text + ' --zlim_max %i'%zlim_max
+        arg_output_text = arg_output_text + ' --th 1 dxy %i'%thd[1]['dx']
+        arg_output_text = arg_output_text + ' --th 1 df %i'%thd[1]['df']
+        #arg_output_text = arg_output_text + ' --datlab 1 %s'%dataset_lab_d['Dataset 1']
+        arg_output_text = arg_output_text + ' --lon %f'%lon_d[1][jj,ii]
+        arg_output_text = arg_output_text + ' --lat %f'%lat_d[1][jj,ii]
+        if cur_xlim is not None: arg_output_text = arg_output_text + ' --xlim %f %f'%(cur_xlim[0],cur_xlim[1])
+        if cur_ylim is not None: arg_output_text = arg_output_text + ' --ylim %f %f'%(cur_ylim[0],cur_ylim[1])
+        arg_output_text = arg_output_text + ' --date_ind %s'%time_datetime[ti].strftime(date_fmt)
+        arg_output_text = arg_output_text + ' --date_fmt %s'%date_fmt
+        arg_output_text = arg_output_text + ' --var %s'%var
+        #arg_output_text = arg_output_text + ' --z_meth %s'%z_meth
+        arg_output_text = arg_output_text + ' --zz %s'%zz
+        arg_output_text = arg_output_text + ' --do_grad %1i'%do_grad
+        #arg_output_text = arg_output_text + ' --clim_sym %s'%clim_sym
+        arg_output_text = arg_output_text + ' --vis_curr %s'%vis_curr
+        
+        for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
+            if tmp_datstr_ii>0:
+                arg_output_text = arg_output_text + ' --config %i %s'%(tmp_datstr_ii+1,configd[tmp_datstr_ii+1])
+            
+        for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
+            arg_output_text = arg_output_text + ' --datlab %i %s'%(tmp_datstr_ii+1,dataset_lab_d[tmp_datstr]) 
+            
+
+        for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
+            for tmpgrss in fname_dict[tmp_datstr].keys():
+                if (tmp_datstr_ii == 0) & (tmpgrss == 'T'): continue
+                arg_output_text = arg_output_text + ' --file %i %s "$file_%i_%s"'%(tmp_datstr_ii+1,tmpgrss,tmp_datstr_ii+1,tmpgrss) 
+              
+        del(tmp_datstr_ii)
+        del(tmp_datstr)
+        del(tmpgrss)
+
+        arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
+        
+        arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
+        arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
+        arg_output_text = arg_output_text + ' --justplot True'       
+        arg_output_text = arg_output_text + '\n\n\n'      
+
+  
+        for tmp_datstr_ii, tmp_datstr in enumerate(Dataset_lst):
+            
+            for tmpthfss in ['x0','x1','y0','y1', 'pxy','f0','f1','df']:
+                tmpthout = thd[tmp_datstr_ii+1][tmpthfss]
+                if tmpthout is None: tmpthout = 'None'
+                arg_output_text = arg_output_text + ' --th %i %s %s'%(tmp_datstr_ii+1,tmpthfss,tmpthout) 
+            
+        del(tmp_datstr_ii)
+        del(tmp_datstr)
+        del(tmpthfss)
+
+
+        arg_output_text = arg_output_text + '\n\n\n'
+
+        if zlim_max is not None:arg_output_text = arg_output_text + ' --zlim_max %i'%zlim_max
+        arg_output_text = arg_output_text + ' --lon %f'%lon_d[1][jj,ii]
+        arg_output_text = arg_output_text + ' --lat %f'%lat_d[1][jj,ii]
+        if cur_xlim is not None: arg_output_text = arg_output_text + ' --xlim %f %f'%(cur_xlim[0],cur_xlim[1])
+        if cur_ylim is not None: arg_output_text = arg_output_text + ' --ylim %f %f'%(cur_ylim[0],cur_ylim[1])
+        arg_output_text = arg_output_text + ' --var %s'%var
+        arg_output_text = arg_output_text + ' --zz %s'%zz
+        arg_output_text = arg_output_text + ' --do_grad %1i'%do_grad
+        arg_output_text = arg_output_text + ' --clim_sym %s'%clim_sym
+        arg_output_text = arg_output_text + ' --vis_curr %s'%vis_curr
+        
+        arg_output_text = arg_output_text + ' --clim_pair %s'%clim_pair
+        if clim is not None: arg_output_text = arg_output_text + ' --clim %s'%clim
+        arg_output_text = arg_output_text + ' --Time_Diff %s'%Time_Diff
+        if do_Obs:
+            arg_output_text = arg_output_text + ' --Obs_hide_edges %s'%Obs_AbsAnom
+            arg_output_text = arg_output_text + ' --Obs_pair_loc %s'%Obs_pair_loc
+            arg_output_text = arg_output_text + ' --Obs_AbsAnom %s'%Obs_AbsAnom
+
+            just_out_Obs_Type_load_str = ''
+            for Obs_Type_var in Obs_Type_load_lst: 
+                if Obs_Type_load_dict[Obs_Type_var] == False:
+                    just_out_Obs_Type_load_str =  '%s %s'%(just_out_Obs_Type_load_str,Obs_Type_var )
+            if just_out_Obs_Type_load_str != '':
+                arg_output_text = arg_output_text + ' --Obs_type_hide%s'%just_out_Obs_Type_load_str
+
+
+
+        arg_output_text = arg_output_text + ' --justplot_date_ind "$justplot_date_ind"'
+        
+        arg_output_text = arg_output_text + " --justplot_secdataset_proc '%s'"%justplot_secdataset_proc
+        arg_output_text = arg_output_text + " --justplot_z_meth_zz '%s'"%justplot_z_meth_zz
+        arg_output_text = arg_output_text + ' --justplot True' 
+
+
+        fid = open(fig_out_name + '.txt','w')
+        fid.write(arg_output_text)
+        fid.close()
+        
+        print(' ')
+        print(fig_out_name + '.png')
+        print(fig_out_name + '.txt')
+        if fig_also_cutout_map_only:
+            print(fig_out_name + '_map_only.png')
+        print(' ')
+
+    except:
+        pdb.set_trace()
 
 
 def scale_color_map(base_cmap):

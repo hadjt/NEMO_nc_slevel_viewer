@@ -1,10 +1,106 @@
 import unittest
+from contextlib import redirect_stdout
+from datetime import datetime
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-from NEMO_nc_slevel_viewer_lib_plotting_ui import indices_from_ginput_ax, shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_plotting_ui import indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
+
+
+class SaveFigureTests(unittest.TestCase):
+    def test_saves_images_and_recipe_and_restores_controls_and_title(self):
+        for dataset_count, selection, do_obs, title, columns, dpi in (
+            (1, 'Dataset 1', False, 'First', 1, 72),
+            (2, 'Dataset 2', False, 'Second', 2, 100),
+            (2, 'Dat2-Dat1', True, 'Second minus First', 3, 200),
+        ):
+            with self.subTest(selection=selection), TemporaryDirectory() as directory:
+                fig = plt.figure(figsize=(6, 4), dpi=dpi)
+                try:
+                    left = (0.09, 0.15, 0.21)[columns - 1]
+                    width = (0.36, 0.33, 0.30)[columns - 1]
+                    map_ax = fig.add_axes([left, 0.1, width, 0.8], facecolor='blue')
+                    neighbours = [
+                        fig.add_axes([0.6, y, 0.3, 0.17], facecolor='red')
+                        for y in (0.73, 0.52, 0.31)
+                    ]
+                    neighbours[0].text(
+                        left + width - 0.05, 0.8, '0', transform=fig.transFigure,
+                        color='red', fontsize=18, clip_on=False,
+                    )
+                    neighbours[1].set_visible(False)
+                    cbar = fig.add_axes([left + width + 0.01, 0.1, 0.01, 0.8], facecolor='lime')
+                    overlay = fig.add_axes([left + 0.1, 0.12, 0.08, 0.02], facecolor='yellow')
+                    overlay.set_xticks([])
+                    overlay.set_yticks([])
+                    original_visibility = [ax.get_visible() for ax in fig.axes]
+                    button_text = fig.text(0.01, 0.5, 'Save Figure')
+                    button_line = map_ax.plot([0., 1.], [0., 1.], color='black')
+                    datasets = ['Dataset %i' % i for i in range(1, dataset_count + 1)]
+                    thinning = dict(dx=1, df=1, x0=0, x1=None, y0=0, y1=None,
+                                    pxy=500, f0=0, f1=None)
+                    kwargs = dict(
+                        fig_dir=directory, secdataset_proc=selection, Dataset_lst=datasets,
+                        dataset_diff_oper_dict={'oper_lst': ['-', '/', '%']},
+                        resample_freq=None, fig_lab='figs', var='votemper',
+                        thd={i: thinning.copy() for i in range(1, dataset_count + 1)},
+                        ii=0, jj=0, ti=0, zz=10, z_meth='z_slice', do_grad=0,
+                        dataset_lab_d=dict(zip(datasets, ['First', 'Second'])),
+                        load_second_files=dataset_count > 1,
+                        tmpdataset_1='Dataset 2' if selection == 'Dat2-Dat1' else None,
+                        tmpdataset_2='Dataset 1' if selection == 'Dat2-Dat1' else None,
+                        fig=fig, func_but_text_han={'Save Figure': button_text},
+                        func_but_line_han={'Save Figure': button_line}, fig_fname_lab=None,
+                        fig_cutout=True, but_x1=left-0.04, func_but_x0=0.95,
+                        verbose_debugging=False, cbarax=[cbar], fig_tit_str_int='Interactive',
+                        figsuptitfontsize=12, time_datetime=[datetime(2026, 1, 1)],
+                        date_fmt='%Y%m%d', configd={1: 'amm7', 2: 'amm15'},
+                        zlim_max=None, lon_d={1: np.array([[-4.]])},
+                        lat_d={1: np.array([[50.]])}, cur_xlim=None, cur_ylim=None,
+                        vis_curr=False, fname_dict={d: {'T': ['input.nc']} for d in datasets},
+                        justplot_secdataset_proc=selection, justplot_z_meth_zz='z_slice:10',
+                        clim_sym=False, clim_pair=True, clim=None, Time_Diff=False,
+                        do_Obs=do_obs, Obs_AbsAnom=True, Obs_pair_loc=True,
+                        Obs_Type_load_lst=['SST'] if do_obs else None,
+                        Obs_Type_load_dict={'SST': False} if do_obs else None,
+                    )
+                    with redirect_stdout(StringIO()), patch(
+                        'NEMO_nc_slevel_viewer_lib_plotting_ui.pdb.set_trace',
+                        side_effect=AssertionError('figure saving entered debugger'),
+                    ):
+                        save_figure_funct(**kwargs)
+                    recipes = list(Path(directory).glob('*.txt'))
+                    self.assertEqual(len(recipes), 1)
+                    stem = recipes[0].with_suffix('')
+                    for suffix in ('.png', '_map_only.png'):
+                        image = plt.imread(str(stem) + suffix)
+                        self.assertGreater(image.shape[0], 0)
+                        self.assertGreater(image.shape[1], 0)
+                        red = (image[..., 0] > 0.8) & (image[..., 1] < 0.2) & (image[..., 2] < 0.2)
+                        if suffix == '_map_only.png':
+                            self.assertFalse(red.any(), 'Neighbouring panels leaked into the map export')
+                            self.assertTrue(((image[..., :3] - [0., 0., 1.]) ** 2).sum(axis=-1).min() < 0.01)
+                            self.assertTrue(((image[..., :3] - [0., 1., 0.]) ** 2).sum(axis=-1).min() < 0.01)
+                            self.assertTrue(((image[..., :3] - [1., 1., 0.]) ** 2).sum(axis=-1).min() < 0.01)
+                            self.assertLess(image.shape[1], fig.get_figwidth() * 90 * 0.6)
+                        else:
+                            self.assertTrue(red.any(), 'Full export lost its other panels')
+                    recipe = recipes[0].read_text()
+                    self.assertIn('--var votemper', recipe)
+                    self.assertIn("--justplot_secdataset_proc '%s'" % selection, recipe)
+                    if do_obs:
+                        self.assertIn('--Obs_type_hide SST', recipe)
+                    self.assertTrue(button_text.get_visible())
+                    self.assertTrue(button_line[0].get_visible())
+                    self.assertEqual([ax.get_visible() for ax in fig.axes], original_visibility)
+                    self.assertEqual(fig._suptitle.get_text(), 'Interactive\n' + title)
+                finally:
+                    plt.close(fig)
 
 
 class ClickIndicesTests(unittest.TestCase):
