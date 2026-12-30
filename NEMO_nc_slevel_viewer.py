@@ -26,6 +26,9 @@ from NEMO_nc_slevel_viewer_lib_nc_io import trim_file_dict,remove_extra_end_file
 from NEMO_nc_slevel_viewer_lib_nc_io import connect_to_files_with_xarray,load_grid_dict
 from NEMO_nc_slevel_viewer_lib_nc_io import extract_time_from_xarr,resample_xarray
 from NEMO_nc_slevel_viewer_lib_nc_io import find_cutout_indices_from_netcdf
+from NEMO_nc_slevel_viewer_lib_input_modes import (
+    prepare_input_mode, time_dict_for_lead, time_index_for_lead, pack_forecast_series,
+)
 
 # Data loading modules
 from NEMO_nc_slevel_viewer_lib_data_loading import add_derived_vars,add_default_nice_varname
@@ -45,9 +48,9 @@ from NEMO_nc_slevel_viewer_lib_physics import interp1dmat_create_weight
 # Plotting / UI modules
 from NEMO_nc_slevel_viewer_lib_plotting_ui import get_clim_pcolor, set_clim_pcolor,set_perc_clim_pcolor_in_region,get_colorbar_values
 from NEMO_nc_slevel_viewer_lib_plotting_ui import shared_percentile_clim, indices_from_ginput_ax, save_figure_funct, create_ts_diagram
-from NEMO_nc_slevel_viewer_lib_plotting_ui import VariableButtonPanel
+from NEMO_nc_slevel_viewer_lib_plotting_ui import VariableButtonPanel, calculate_map_limits
 from NEMO_nc_slevel_viewer_lib_plotting_ui import scale_color_map,current_barb,get_pnts_pcolor_in_region
-from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text
+from NEMO_nc_slevel_viewer_lib_plotting_ui import pop_up_opt_window,pop_up_info_window,get_help_text,choose_input_mode
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
 
 # Grid / coordinates
@@ -137,7 +140,8 @@ def nemo_slice_zlev(config = 'amm7',
     use_xarray_gdept = True,
     force_dim_d = None,xarr_rename_master_dict=None,
     EOS_d = None,gr_1st = None,do_match_time = True,
-    do_addtimedim = None, do_all_WW3 = False, xarr_load_meth = 'nested'):
+    do_addtimedim = None, do_all_WW3 = False, xarr_load_meth = 'nested',
+    input_mode = None, lead_index = 0, filename_lead = None):
 
     ###cp# Start initialization timing before applying defaults and preparing datasets.
     print('Initialise at ',datetime.now())
@@ -230,6 +234,21 @@ def nemo_slice_zlev(config = 'amm7',
     # Trim file list, using keywords [f0:f1:df] 
     if trim_files:
         fname_dict = trim_file_dict(fname_dict,thd)
+
+    if (input_mode is not None or filename_lead is not None) and ld_lst is not None:
+        raise ValueError('Use either --input_mode or the existing --ld_lst options, not both.')
+    input_options = None
+    if ld_lst is None:
+        init_timer.append((datetime.now(), 'Input interpretation started'))
+        input_options = prepare_input_mode(
+            fname_dict, input_mode, ld_nctvar,
+            choose_mode=None if justplot else choose_input_mode,
+            xarr_load_meth=xarr_load_meth,
+            filename_lead=filename_lead,
+        )
+        input_mode = input_options['mode']
+        filename_lead = input_options.get('filename_lead')
+        init_timer.append((datetime.now(), 'Input interpretation completed'))
 
     # create filesname dictionary
     Dataset_lst,nDataset = create_Dataset_lst(fname_dict)
@@ -480,6 +499,14 @@ def nemo_slice_zlev(config = 'amm7',
         else:
             ld_lab_mat = np.array(ld_lab_lst.split(','))
 
+    if input_options is not None and input_options['labels']:
+        ld_lab_mat = np.array(input_options['labels'])
+        ldi_ind_mat = np.arange(len(ld_lab_mat))
+        nldi = len(ld_lab_mat)
+    if lead_index < 0 or lead_index >= max(nldi, 1):
+        for dataset in (input_options or {}).get('opened_datasets', {}).values():
+            dataset.close()
+        raise ValueError('--lead_index must be between 0 and %i.' % (max(nldi, 1) - 1))
   
     ###cp# Connect each dataset and collect variable, dimension, grid, and time metadata.
     var_d,var_dim,var_grid,ncvar_d,ncdim_d,time_d  = connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_mat, 
@@ -489,7 +516,8 @@ def nemo_slice_zlev(config = 'amm7',
                                                                                   do_all_WW3 = do_all_WW3,
                                                                                   xarr_load_meth = xarr_load_meth,
                                                                                   define_time_dict = define_time_dict,
-                                                                                  tide_harm_d = tide_harm_d)
+                                                                                  tide_harm_d = tide_harm_d,
+                                                                                  input_options = input_options)
     
     
     init_timer.append((datetime.now(),'xarray open_mfdataset connected'))
@@ -626,7 +654,7 @@ def nemo_slice_zlev(config = 'amm7',
 
     init_timer.append((datetime.now(),'nc time started'))
 
-    time_datetime,time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr(xarr_dict['Dataset 1'][gr_1st],fname_dict['Dataset 1'][gr_1st][0],time_varname_dict['Dataset 1'][gr_1st],ncdim_d['Dataset 1'][gr_1st]['t'],date_in_ind,date_fmt,ti,verbose_debugging, curr_define_time_dict = define_time_dict['Dataset 1'][gr_1st])
+    time_datetime,time_datetime_since_1970,ntime,ti, nctime_calendar_type = extract_time_from_xarr([xarr_dict['Dataset 1'][gr_1st][lead_index]],fname_dict['Dataset 1'][gr_1st][0],time_varname_dict['Dataset 1'][gr_1st],ncdim_d['Dataset 1'][gr_1st]['t'],date_in_ind,date_fmt,ti,verbose_debugging, curr_define_time_dict = define_time_dict['Dataset 1'][gr_1st])
 
     init_timer.append((datetime.now(),'nc time completed'))
 
@@ -681,7 +709,19 @@ def nemo_slice_zlev(config = 'amm7',
     ###cp# Cache each grid's decoded time axis and register derived fields before plotting.
     for tmp_datstr in Dataset_lst: # xarr_dict.keys():
         for tmpgrid in xarr_dict[tmp_datstr].keys():
-            (time_d[tmp_datstr][tmpgrid]['datetime'],time_d[tmp_datstr][tmpgrid]['datetime_since_1970'],tmp_ntime,tmp_ti, nctime_calendar_type) =  extract_time_from_xarr(xarr_dict[tmp_datstr][tmpgrid],fname_dict[tmp_datstr][tmpgrid][0], time_varname_dict[tmp_datstr][tmpgrid],ncdim_d[tmp_datstr][tmpgrid]['t'],date_in_ind,date_fmt,ti,verbose_debugging, curr_define_time_dict = define_time_dict[tmp_datstr][tmpgrid])
+            lead_axes = []
+            for lead_dataset in xarr_dict[tmp_datstr][tmpgrid]:
+                dates, days, _, _, calendar = extract_time_from_xarr(
+                    [lead_dataset], fname_dict[tmp_datstr][tmpgrid][0],
+                    time_varname_dict[tmp_datstr][tmpgrid], ncdim_d[tmp_datstr][tmpgrid]['t'],
+                    None, date_fmt, ti, verbose_debugging,
+                    curr_define_time_dict=define_time_dict[tmp_datstr][tmpgrid])
+                axis = {'datetime': dates, 'datetime_since_1970': days, 'calendar': calendar}
+                if '_nslv_run_key' in lead_dataset.coords:
+                    axis['run_keys'] = lead_dataset['_nslv_run_key'].values
+                lead_axes.append(axis)
+            time_d[tmp_datstr][tmpgrid]['leads'] = lead_axes
+    time_d = time_dict_for_lead(time_d, lead_index)
     print ('xarray start reading nctime',datetime.now())
 
     # add derived variables
@@ -706,7 +746,7 @@ def nemo_slice_zlev(config = 'amm7',
 
     ###cp# Initialize cache keys so the main loop can avoid reloading unchanged data.
 
-    ldi = 0 
+    ldi = lead_index
     data_inst = None
     data_inst_mld = None
     data_inst_U = None
@@ -1120,9 +1160,9 @@ def nemo_slice_zlev(config = 'amm7',
         func_names_lst.remove('Obs')
         
 
+    figfc = None
     if add_TSProf:
         figts = None
-        figfc = None
     else:
         func_names_lst.remove('TS Diag')
 
@@ -1130,7 +1170,7 @@ def nemo_slice_zlev(config = 'amm7',
         func_names_lst.remove('LD time')
         func_names_lst.remove('Fcst Diag')
     else:
-        ldi=0
+        ldi = lead_index
 
     if vis_curr == -1:
         func_names_lst.remove('Vis curr')
@@ -1305,6 +1345,7 @@ def nemo_slice_zlev(config = 'amm7',
     
     # Set intial mode to be Click (stopped)
     func_but_text_han['Time: stop'].set_color('gold')
+    func_but_text_han['Axis'].set_text('Axis: Auto')
 
     func_but_text_han['Depth level'].set_color('k')
     func_but_text_han['Surface'].set_color('k')
@@ -1616,6 +1657,7 @@ def nemo_slice_zlev(config = 'amm7',
             
 
             time_datetime_since_1970 = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]['datetime_since_1970']
+            nctime_calendar_type = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]['calendar']
 
 
             if nctime_calendar_type in ['360_day','360']:
@@ -2507,6 +2549,14 @@ def nemo_slice_zlev(config = 'amm7',
 
             if cur_xlim is not None:ax[0].set_xlim(cur_xlim)
             if cur_ylim is not None:ax[0].set_ylim(cur_ylim)
+            if axis_scale in ('Geo X', 'Geo Y'):
+                ax[0].set_aspect('auto')
+                ax[0].apply_aspect()
+                cur_xlim, cur_ylim = calculate_map_limits(
+                    fig, ax[0], fixed='x' if axis_scale == 'Geo X' else 'y'
+                )
+                ax[0].set_xlim(cur_xlim)
+                ax[0].set_ylim(cur_ylim)
             if cur_xlim is not None:ax[1].set_xlim(cur_xlim)
             if cur_ylim is not None:ax[2].set_xlim(cur_ylim)
             if tlim is not None:
@@ -3202,7 +3252,9 @@ def nemo_slice_zlev(config = 'amm7',
                     justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
                     clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
                     Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
-                    Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st)
+                    Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st,
+                    input_mode=input_mode,lead_index=ldi,ld_lst=ld_lst,ld_lab_lst=ld_lab_lst,ld_nctvar=ld_nctvar,
+                    filename_lead=filename_lead)
 
                 if just_plt_cnt == len(just_plt_vals): return 
 
@@ -3567,16 +3619,12 @@ def nemo_slice_zlev(config = 'amm7',
                                             rem_loc.remove()          
                                                 
                         elif but_name == 'Axis':
-                            if axis_scale == 'Auto':
-
-                                func_but_text_han['Axis'].set_text('Axis: Equal')
-                                ax[0].axis('equal')
-                                axis_scale = 'Equal'
-                            elif axis_scale == 'Equal':
-
-                                func_but_text_han['Axis'].set_text('Axis: Auto')
-                                axis_scale = 'Auto'
-                                ax[0].axis('auto')
+                            if mouse_info['button'].name in ('LEFT', 'RIGHT'):
+                                axis_modes = ('Auto', 'Equal', 'Geo X', 'Geo Y')
+                                step = 1 if mouse_info['button'].name == 'LEFT' else -1
+                                axis_scale = axis_modes[(axis_modes.index(axis_scale) + step) % len(axis_modes)]
+                                func_but_text_han['Axis'].set_text('Axis: ' + axis_scale)
+                                ax[0].axis('equal' if axis_scale == 'Equal' else 'auto')
                         elif but_name == 'MLD':
                             ###cp# Left-click toggles the mixed-layer overlay; right-click selects which MLD field to plot.
                             if mouse_info['button'].name == 'LEFT':
@@ -4438,15 +4486,23 @@ def nemo_slice_zlev(config = 'amm7',
                             reload_ts = True
 
                         elif but_name == 'LD time':
-                            ldi+=1
-                            if ldi == nldi: ldi = 0
-                            ###cp# Recompute section and point time series for every lead time, shifting valid times by forecast offsets.
-                            func_but_text_han['LD time'].set_text('LD time: %s'%ld_lab_mat[ldi])
-                            reload_map = True
-                            reload_ew = True
-                            reload_ns = True
-                            reload_hov = True
-                            reload_ts = True
+                            if mouse_info['button'].name in ('LEFT', 'RIGHT'):
+                                previous_axis = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]
+                                step = 1 if mouse_info['button'].name == 'LEFT' else -1
+                                ldi = (ldi + step) % nldi
+                                time_d = time_dict_for_lead(time_d, ldi)
+                                next_axis = time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]
+                                ti = time_index_for_lead(previous_axis, next_axis, ti)
+                                time_datetime = next_axis['datetime']
+                                time_datetime_since_1970 = next_axis['datetime_since_1970']
+                                ntime = len(time_datetime)
+                                nctime_calendar_type = next_axis['calendar']
+                                func_but_text_han['LD time'].set_text('LD time: %s'%ld_lab_mat[ldi])
+                                reload_map = True
+                                reload_ew = True
+                                reload_ns = True
+                                reload_hov = True
+                                reload_ts = True
 
 
 
@@ -4459,38 +4515,23 @@ def nemo_slice_zlev(config = 'amm7',
                             if button_press:
                                 secondary_fig = True
 
-                                fsct_hov_dat_dict = {}
-                                fsct_ts_dat_dict = {}
-                                for tmp_datstr in Dataset_lst:fsct_hov_dat_dict[tmp_datstr] = np.ma.zeros(((nldi,)+hov_dat_dict[tmp_datstr].shape))*np.ma.masked 
-                                for tmp_datstr in Dataset_lst:fsct_ts_dat_dict[tmp_datstr] = np.ma.zeros(((nldi,)+ts_dat_dict[tmp_datstr].shape))*np.ma.masked 
-
-                                fsct_hov_x = np.ma.zeros((nldi,)+hov_dat_dict['x'].shape, dtype = 'object')*np.ma.masked
-                                fsct_ts_x = np.ma.zeros((nldi,)+ts_dat_dict['x'].shape, dtype = 'object')*np.ma.masked
-
-
-                                try:
-                                    ld_time_offset = [int(ss) for ss in ld_lab_mat]
-                                except:
-                                    ld_time_offset = [int(ss*24 - 36) for ss in range(nldi)]
-
+                                forecast_dates, forecast_values, forecast_runs = [], [], []
                                 fcdata_start = datetime.now()
                                 print('Extracting forecast data:',fcdata_start)
 
 
                                 for fcst_ldi in range(nldi):
-                                    fsct_hov_dat = reload_hov_data_comb_time(var,var_d[1]['mat'],var_grid,var_dim,var_d['d'],fcst_ldi, thd,time_datetime, time_d,ii,jj,iijj_ind,nz,ntime, grid_dict,lon_d,lat_d,xarr_dict,do_mask_dict, load_second_files,Dataset_lst,configd)
-                                    
-                                    for tmp_datstr in Dataset_lst:
-                                        #print('fsct_hov_dat_dict',fcst_ldi,tmp_datstr,fsct_hov_dat_dict[tmp_datstr][fcst_ldi].shape,fsct_hov_dat[tmp_datstr].shape)                                        
-                                        fsct_hov_dat_dict[tmp_datstr][fcst_ldi] = fsct_hov_dat[tmp_datstr]
-
-                                    fsct_hov_x[fcst_ldi] = fsct_hov_dat['x'] + timedelta(hours = ld_time_offset[fcst_ldi])
-                
-                                    #fsct_ts_dat = reload_ts_data_comb(var,var_dim,var_grid['Dataset 1'],ii,jj,iijj_ind,fcst_ldi,fsct_hov_dat,time_datetime,time_d,z_meth,zz,zi,xarr_dict,do_mask_dict,grid_dict,thd,var_d[1]['mat'],var_d['d'],nz,ntime,configd,Dataset_lst,load_second_files)
-                                    fsct_ts_dat = reload_ts_data_comb_time(var,var_dim,var_grid,ii,jj,iijj_ind,fcst_ldi,fsct_hov_dat,time_datetime,time_d,z_meth,zz,zi,lon_d,lat_d,xarr_dict,do_mask_dict,grid_dict,thd,var_d[1]['mat'],var_d['d'],nz,ntime,configd,Dataset_lst,load_second_files,do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d, EOS_d=EOS_d,do_match_time=do_match_time)
-                                    
-                                    for tmp_datstr in Dataset_lst:fsct_ts_dat_dict[tmp_datstr][fcst_ldi] = fsct_ts_dat[tmp_datstr]
-                                    fsct_ts_x[fcst_ldi] = fsct_ts_dat['x'] + timedelta(hours = ld_time_offset[fcst_ldi])
+                                    forecast_time_d = time_dict_for_lead(time_d, fcst_ldi)
+                                    forecast_axis = forecast_time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]
+                                    forecast_time = forecast_axis['datetime']
+                                    forecast_ntime = len(forecast_time)
+                                    fsct_hov_dat = reload_hov_data_comb_time(var,var_d[1]['mat'],var_grid,var_dim,var_d['d'],fcst_ldi, thd,forecast_time, forecast_time_d,ii,jj,iijj_ind,nz,forecast_ntime, grid_dict,lon_d,lat_d,xarr_dict,do_mask_dict, load_second_files,Dataset_lst,configd,do_LBC=do_LBC,do_LBC_d=do_LBC_d,LBC_coord_d=LBC_coord_d,EOS_d=EOS_d,do_match_time=do_match_time)
+                                    fsct_ts_dat = reload_ts_data_comb_time(var,var_dim,var_grid,ii,jj,iijj_ind,fcst_ldi,fsct_hov_dat,forecast_time,forecast_time_d,z_meth,zz,zi,lon_d,lat_d,xarr_dict,do_mask_dict,grid_dict,thd,var_d[1]['mat'],var_d['d'],nz,forecast_ntime,configd,Dataset_lst,load_second_files,do_LBC = do_LBC, do_LBC_d = do_LBC_d,LBC_coord_d = LBC_coord_d, EOS_d=EOS_d,do_match_time=do_match_time)
+                                    forecast_dates.append(fsct_ts_dat['x'])
+                                    forecast_values.append({dataset: fsct_ts_dat[dataset] for dataset in Dataset_lst})
+                                    forecast_runs.append(forecast_axis.get('run_keys', np.arange(forecast_ntime)))
+                                fsct_ts_x, fsct_ts_dat_dict = pack_forecast_series(
+                                    forecast_dates, forecast_values, forecast_runs)
                                 print('Extracted forecast data:',datetime.now(), datetime.now() - fcdata_start)
 
                                 figfc_lab_str = '%s forecast diagram for \n%s'%(nice_varname_dict[var],lon_lat_to_str(lon_d[1][jj,ii],lat_d[1][jj,ii])[0])
@@ -5049,7 +5090,9 @@ def nemo_slice_zlev(config = 'amm7',
                                 justplot_z_meth_zz=justplot_z_meth_zz,clim_sym=clim_sym,clim_pair=clim_pair,
                                 clim=clim,Time_Diff=Time_Diff,do_Obs=do_Obs,Obs_AbsAnom=Obs_AbsAnom,
                                 Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst if do_Obs else None,
-                                Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st)
+                                Obs_Type_load_dict=Obs_Type_load_dict,gr_1st=gr_1st,
+                                input_mode=input_mode,lead_index=ldi,ld_lst=ld_lst,ld_lab_lst=ld_lab_lst,ld_nctvar=ld_nctvar,
+                                filename_lead=filename_lead)
 
                         elif but_name in mode_name_lst:
                             ###cp# Time transport: loop forwards/backwards (Loop), or stop / step one frame / jump to first / last (Click).
@@ -5236,6 +5279,10 @@ def main():
 
         # Load read command line keyword arguments 
         args = parser.parse_args()
+        if args.input_mode is not None and (args.ld_lst is not None or args.ld_lab_lst is not None):
+            parser.error('Use either --input_mode or the existing --ld_lst/--ld_lab_lst options, not both.')
+        if args.filename_lead is not None and args.input_mode != 'filename-leads':
+            parser.error('--filename_lead requires --input_mode filename-leads.')
 
 
 
@@ -5257,11 +5304,15 @@ def main():
         # Assume the first dataset (in the positional argument) is on the T grid.
         # You can specify what it is (with --gr_1st U).
 
+        first_config = args.config
+        for config_override in args.configs or []:
+            if len(config_override) == 2 and config_override[0] == '1':
+                first_config = config_override[1]
         if (args.gr_1st) is None:
             gr_1st = 'T'
 
             # if first config is and LBC, use T_1, rather than T
-            if args.config[-3:].upper() == 'LBC':
+            if first_config is not None and first_config[-3:].upper() == 'LBC':
                 gr_1st = 'T_1'
         else:
             gr_1st = args.gr_1st
@@ -5282,7 +5333,10 @@ def main():
         nDataset = len(dataset_lst)
 
         # setting up configs dictionary
-        configd = process_argparse_configd(args,dataset_lst)
+        try:
+            configd = process_argparse_configd(args,dataset_lst,fname_dict)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
 
 
         configlst = np.array([configd[ss] for ss in (configd)])
@@ -5411,7 +5465,8 @@ def main():
             do_ensemble = argparse_bool_dict['do_ensemble'],do_mask = argparse_bool_dict['do_mask'],
             use_xarray_gdept = argparse_bool_dict['use_xarray_gdept'],
             force_dim_d = force_dim_d_in,xarr_rename_master_dict=xarr_rename_master_dict,EOS_d = EOS_d,gr_1st = gr_1st,
-            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'], xarr_load_meth=args.xarr_load_meth)
+            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'], xarr_load_meth=args.xarr_load_meth,
+            input_mode=args.input_mode, lead_index=args.lead_index, filename_lead=args.filename_lead)
 
 
         exit()

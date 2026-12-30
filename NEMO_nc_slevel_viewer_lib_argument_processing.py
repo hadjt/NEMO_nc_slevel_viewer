@@ -50,8 +50,8 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     Returns
     -------
     argparse.ArgumentParser
-        Parser. Positional arguments are config and fname_lst; everything else
-        is an optional --flag (e.g. --files, --configs, --th, --var, --xlim).
+        Parser. Positional arguments are an optional config and required
+        fname_lst; everything else is an optional --flag.
 
     Example
     -------
@@ -66,13 +66,17 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
 
 
 
-    parser.add_argument('config', type=str, help="AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT or ORCA12")# Parse the argument
+    parser.add_argument('config', type=str, nargs='?',
+                        help='Optional configuration, e.g. AMM7, AMM15, CO9P2, ORCA025 or ORCA12. '
+                        'If omitted, detect recognised full-grid dimensions; AMM15-sized grids assume CO9P2.')
     parser.add_argument('fname_lst', type=str, help='Input file list, enclose in "" if contains wild cards')
 
 
 
     parser.add_argument('--files', action='append', nargs='+',help = 'Files for a given dataset and grid (grids: T, U, V, W, I, Ti, WW3...). Quote wildcards. Requires: int(dataset number), [str(grid)], str(path to files); the grid can be left out if the pattern has the grid letter wildcarded, e.g. --files 2 "/path/*grid[TUVW]*". e.g. --files 1 U "/path/*U.nc". If the pattern also matches other grids (e.g. "*grid_?.nc"), U, V and W files are detected from grid_X / gridX in the file names.')
-    parser.add_argument('--configs', action='append', nargs='+',help = 'Configuration of another dataset (the positional config is dataset 1), e.g. --configs 2 AMM7. Requires: int(dataset number), str(config). Configs: AMM7, AMM15, CO9P2, ORCA025, ORCA025EXT, ORCA12, GCOAST, AMM7CMEMS, AMM15CMEMS...')
+    parser.add_argument('--configs', action='append', nargs='+',help = 'Override configuration for a dataset, e.g. --configs 2 AMM7. '
+                        'An explicit positional config is inherited by all datasets; otherwise each is detected separately. '
+                        'Requires: int(dataset number), str(config).')
     parser.add_argument('--th', action='append', nargs='+',help = 'Thinning, subsetting and cut-out options. Requires: [int(dataset number)] str(option) value; dataset 1 settings apply to all datasets unless overridden. '
                         'Options: dxy/dx/dy (every nth point), df/f0/f1 (file step, first, last), x0/x1/y0/y1 (index range), '
                         'cutx0/cutx1/cuty0/cuty1 (cut-out of the full grid; indices stay relative to the full grid, and None is allowed for cutx1/cuty1), '
@@ -101,6 +105,19 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     parser.add_argument('--define_time', action='append', nargs='+',help = 'Allow time variable to be defined (initial time: "%%Y%%m%%d%%H%%M%%S"; interval (hours): 24) for files without usable time metadata (e.g. increment files). Use: <datetime> <hours>, <dataset> <datetime> <hours>, or <dataset> <grid> <datetime> <hours>.')
 
     # Different Lead Times
+    parser.add_argument('--input_mode', choices=['series', 'first-record', 'first-day', 'record-leads', 'first-lead', 'filename-leads'],
+                        help='Interpret native NEMO inputs explicitly: series retains all records; '
+                        'first-record selects record zero per file; first-day keeps the first 24 hours per file; '
+                        'record-leads exposes each record position through the lead button; first-lead '
+                        'opens only the lowest numeric filename lead (e.g. -36 h); filename-leads '
+                        'groups one-record *YYYYMMDD_HH.LEAD.nc files by lead hours. '
+                        'Without this option or --ld_lst, overlapping file times trigger a startup choice. '
+                        'Batch plotting requires an explicit mode for overlapping inputs.')
+    parser.add_argument('--lead_index', type=int, default=0,
+                        help='Initial position in the lead-button list (default 0, not physical lead hours).')
+    parser.add_argument('--filename_lead', type=int,
+                        help='With --input_mode filename-leads, open only this filename lead in hours '
+                        '(e.g. -12 or 36), rather than all leads.')
     parser.add_argument('--ld_lst', type=str, required=False, 
                         help = 'Lead time index numbers - str("0,1,2,3,4,5,6,7")')
     parser.add_argument('--ld_lab_lst', type=str, required=False, 
@@ -338,8 +355,12 @@ def split_files_by_grid(file_lst, gr_default):
     """
     out = {}
     for ss in file_lst:
-        tmp_match = re.search(r'grid_?([TUVW])(?![A-Za-z])', os.path.basename(ss))
-        tmp_gr = tmp_match.group(1) if tmp_match else gr_default
+        basename = os.path.basename(ss)
+        if re.search(r'grid_?WW3(?![A-Za-z])', basename):
+            tmp_gr = 'WW3'
+        else:
+            tmp_match = re.search(r'grid_?([TUVW])(?![A-Za-z])', basename)
+            tmp_gr = tmp_match.group(1) if tmp_match else gr_default
         if tmp_gr == gr_default[0]: tmp_gr = gr_default
         out.setdefault(tmp_gr, []).append(ss)
     return out
@@ -455,12 +476,13 @@ def process_argparse_fname_dict(args,gr_1st):
     return fname_dict, load_second_files
 
 
-def process_argparse_configd(args,dataset_lst):
+def process_argparse_configd(args,dataset_lst,fname_dict=None):
     """
     Build the dictionary of configuration names (e.g. 'AMM15') for each dataset.
 
-    Every dataset starts with args.config; --configs entries (dataset number,
-    config) override it for individual datasets.
+    An explicit args.config is inherited by all datasets; --configs entries
+    override it. Otherwise infer each unspecified dataset independently from
+    its first T-grid file, or another supplied grid if T is absent.
 
     Parameters
     ----------
@@ -468,6 +490,8 @@ def process_argparse_configd(args,dataset_lst):
         Parsed arguments (uses config and configs).
     dataset_lst : list of str
         Dataset names, e.g. ['Dataset 1', 'Dataset 2'].
+    fname_dict : dict, optional
+        Expanded input files by dataset/grid, required for automatic detection.
 
     Returns
     -------
@@ -492,6 +516,25 @@ def process_argparse_configd(args,dataset_lst):
                 print('arg error: (configs):', tmparr)
             #pdb.set_trace()
             configd[int(tmparr[0])] = tmparr[1]
+    for ii, dataset in enumerate(dataset_lst, start=1):
+        if configd[ii] is None:
+            # Grid helpers import argument defaults, so defer this import.
+            try:
+                from .NEMO_nc_slevel_viewer_lib_nc_io import detect_config_from_netcdf
+            except ImportError:
+                from NEMO_nc_slevel_viewer_lib_nc_io import detect_config_from_netcdf
+            grids = fname_dict[dataset] if fname_dict is not None else {}
+            grid_names = ['T'] + [name for name in grids if name != 'T']
+            data_file = next(
+                (grids[name][0] for name in grid_names
+                 if name in grids and len(grids[name]) > 0),
+                None,
+            )
+            if data_file is None:
+                raise ValueError('No input files available to detect configuration for %s.' % dataset)
+            configd[ii] = detect_config_from_netcdf(data_file)
+            print('Auto-detected %s configuration: %s (%s)' % (dataset, configd[ii], data_file))
+        configd[ii] = configd[ii].upper()
     return configd
 
 

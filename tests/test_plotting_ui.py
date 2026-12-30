@@ -7,6 +7,7 @@ from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import matplotlib.pyplot as plt
@@ -14,7 +15,7 @@ from matplotlib.backend_bases import MouseEvent
 import numpy as np
 import xarray as xr
 
-from NEMO_nc_slevel_viewer_lib_plotting_ui import VariableButtonPanel, create_ts_diagram, indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
+from NEMO_nc_slevel_viewer_lib_plotting_ui import VariableButtonPanel, calculate_map_limits, create_ts_diagram, indices_from_ginput_ax, save_figure_funct, shared_percentile_clim
 from NEMO_nc_slevel_viewer_lib_physics import sw_dens
 from NEMO_nc_slevel_viewer_lib_timing import timed_user_wait
 from NEMO_nc_slevel_viewer_lib_argument_processing import (
@@ -22,6 +23,268 @@ from NEMO_nc_slevel_viewer_lib_argument_processing import (
     process_argparse_fname_dict,
     process_argparse_thd,
 )
+from NEMO_nc_slevel_viewer_lib_input_modes import time_dict_for_lead, time_index_for_lead, pack_forecast_series
+from NEMO_nc_slevel_viewer_lib_plotting_ui import choose_input_mode
+
+
+class ForecastInputUITests(unittest.TestCase):
+    def test_first_forecast_diagram_without_ts_profiles_or_visible_hov_panels(self):
+        source = Path(__file__).resolve().parents[1] / 'NEMO_nc_slevel_viewer.py'
+        tree = ast.parse(source.read_text())
+        viewer = next(node for node in tree.body
+                      if isinstance(node, ast.FunctionDef) and node.name == 'nemo_slice_zlev')
+        setup_index = next(index for index, node in enumerate(viewer.body)
+                           if isinstance(node, ast.If) and isinstance(node.test, ast.Name)
+                           and node.test.id == 'add_TSProf')
+        setup = compile(ast.Module(body=viewer.body[setup_index - 1:setup_index + 2], type_ignores=[]),
+                        str(source), 'exec')
+        button = next(node for node in ast.walk(viewer)
+                      if isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+                      and isinstance(node.test.left, ast.Name) and node.test.left.id == 'but_name'
+                      and isinstance(node.test.comparators[0], ast.Constant)
+                      and node.test.comparators[0].value == 'Fcst Diag')
+        code = compile(ast.Module(body=button.body, type_ignores=[]), str(source), 'exec')
+        axes = [
+            dict(datetime=np.array([datetime(2001, 1, 1), datetime(2001, 1, 2)]),
+                 run_keys=np.array([1, 2])),
+            dict(datetime=np.array([datetime(2001, 1, 4), datetime(2001, 1, 5)]),
+                 run_keys=np.array([1, 2])),
+        ]
+        namespace = dict(
+            np=np, plt=plt, datetime=datetime, add_TSProf=False, do_Obs=False,
+            func_names_lst=['Obs', 'TS Diag', 'LD time', 'Fcst Diag'],
+            nldi=2, lead_index=1, hov_time=False, button_press=True,
+            var='sst', var_d={1: {'mat': ['sst']}, 'd': []}, var_dim={'sst': 3},
+            var_grid={'Dataset 1': {'sst': ['T']}},
+            time_d=time_dict_for_lead({'Dataset 1': {'T': {'leads': axes}}}, 1),
+            time_dict_for_lead=time_dict_for_lead, pack_forecast_series=pack_forecast_series,
+            thd={}, ii=0, jj=0, iijj_ind={}, nz=1, grid_dict={},
+            lon_d={1: np.array([[0.]])}, lat_d={1: np.array([[51.]])},
+            xarr_dict={}, do_mask_dict={}, load_second_files=False,
+            Dataset_lst=['Dataset 1'], configd={1: 'CO9P2'}, do_LBC=False, do_LBC_d={},
+            LBC_coord_d={}, EOS_d={}, do_match_time=True, z_meth='ss', zz=0, zi=0,
+            nice_varname_dict={'sst': 'Sea surface temperature'},
+            dataset_lab_d={'Dataset 1': 'Test'}, lon_lat_to_str=lambda *args: ('Test position',),
+            reload_hov_data_comb_time=lambda *args, **kwargs: {'x': args[7]},
+            reload_ts_data_comb_time=lambda *args, **kwargs: {
+                'x': args[8], 'Dataset 1': np.array([10., 20.]) + args[6]},
+        )
+        try:
+            with redirect_stdout(StringIO()):
+                exec(setup, namespace)
+                exec(code, namespace)
+            self.assertEqual(namespace['ldi'], 1)
+            first = namespace['figfc']
+            first.canvas.draw()
+            np.testing.assert_array_equal(first.axes[0].lines[0].get_xdata(),
+                                          [datetime(2001, 1, 1), datetime(2001, 1, 4)])
+            with patch.object(plt, 'close', wraps=plt.close) as close, redirect_stdout(StringIO()):
+                exec(code, namespace)
+            close.assert_called_with(first)
+            self.assertIsNot(namespace['figfc'], first)
+            namespace['figfc'].canvas.draw()
+        finally:
+            if 'figfc' in namespace and namespace['figfc'] is not None:
+                plt.close(namespace['figfc'])
+
+    def test_overlap_chooser_selection_cancellation_and_headless_error(self):
+        figures = plt.get_fignums()
+        with self.assertRaisesRegex(ValueError, '--input_mode'):
+            choose_input_mode('Overlapping file times')
+        self.assertEqual(plt.get_fignums(), figures)
+        for select, choices, expected, index, first_lead in (
+                (True, None, 'first-day', 1, None),
+                (False, None, None, 0, None),
+                (True, ['first-lead', 'filename-leads'], 'first-lead', 0, -36),
+                (True, ['first-lead', 'filename-leads'], 'first-lead', 0, -12),
+                (True, ['first-lead', 'filename-leads'], 'filename-leads', 1, -36)):
+            fig = plt.figure()
+            self.addCleanup(plt.close, fig)
+            buttons = [unittest.mock.Mock() for _ in range(6 if choices is None else len(choices))]
+            with patch('NEMO_nc_slevel_viewer_lib_plotting_ui.plt.figure', return_value=fig), \
+                    patch.object(fig.canvas, 'required_interactive_framework', 'test'), \
+                    patch('matplotlib.widgets.Button', side_effect=buttons) as create_button, \
+                    patch('NEMO_nc_slevel_viewer_lib_plotting_ui.plt.show') as show:
+                if select:
+                    show.side_effect = lambda **kwargs: buttons[index].on_clicked.call_args.args[0](None)
+                self.assertEqual(choose_input_mode('Overlapping file times', choices=choices, first_lead=first_lead),
+                                 expected)
+                if choices is not None:
+                    self.assertIn('%s h' % first_lead, create_button.call_args_list[0].args[1])
+
+    def test_chooser_offers_every_filename_lead_and_all_leads_with_visible_buttons(self):
+        leads = [-36, -12, 12, 36, 60, 84, 108, 132, 156]
+        for index in range(len(leads) + 1):
+            with self.subTest(index=index):
+                fig = plt.figure()
+                buttons = [unittest.mock.Mock() for _ in range(len(leads) + 1)]
+                try:
+                    with patch('NEMO_nc_slevel_viewer_lib_plotting_ui.plt.figure', return_value=fig), \
+                            patch.object(fig.canvas, 'required_interactive_framework', 'test'), \
+                            patch('matplotlib.widgets.Button', side_effect=buttons) as create_button, \
+                            patch('NEMO_nc_slevel_viewer_lib_plotting_ui.plt.show') as show:
+                        show.side_effect = lambda **kwargs: buttons[index].on_clicked.call_args.args[0](None)
+                        selected = choose_input_mode(
+                            'Overlapping file times', choices=['first-lead', 'filename-leads'],
+                            filename_leads=leads)
+                    self.assertEqual(selected, ('filename-leads', leads[index])
+                                     if index < len(leads) else 'filename-leads')
+                    self.assertEqual(create_button.call_count, len(leads) + 1)
+                    for lead, call in zip(leads, create_button.call_args_list):
+                        self.assertEqual(call.args[1], 'Load lead time %+d h only' % lead)
+                    for upper, lower in zip(fig.axes[:-1], fig.axes[1:]):
+                        self.assertGreater(upper.get_position().y0, lower.get_position().y1)
+                    self.assertGreater(fig.axes[-1].get_position().y0, 0)
+                    self.assertLess(fig.axes[0].get_position().y1, 0.66)
+                finally:
+                    plt.close(fig)
+
+    def test_actual_lead_button_updates_dates_for_the_same_run_and_wraps(self):
+        source = Path(__file__).resolve().parents[1] / 'NEMO_nc_slevel_viewer.py'
+        tree = ast.parse(source.read_text())
+        button = next(node for node in ast.walk(tree)
+                      if isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+                      and isinstance(node.test.left, ast.Name) and node.test.left.id == 'but_name'
+                      and isinstance(node.test.comparators[0], ast.Constant)
+                      and node.test.comparators[0].value == 'LD time')
+        code = compile(ast.Module(body=button.body, type_ignores=[]), str(source), 'exec')
+        axes = [
+            dict(datetime=np.array([datetime(2001, 1, 1), datetime(2001, 1, 2)]),
+                 datetime_since_1970=np.array([11323., 11324.]), calendar='greg',
+                 run_keys=np.array([1, 2])),
+            dict(datetime=np.array([datetime(2001, 1, 4), datetime(2001, 1, 5)]),
+                 datetime_since_1970=np.array([11326., 11327.]), calendar='greg',
+                 run_keys=np.array([1, 2])),
+            dict(datetime=np.array([datetime(2001, 1, 7), datetime(2001, 1, 8)]),
+                 datetime_since_1970=np.array([11329., 11330.]), calendar='greg',
+                 run_keys=np.array([1, 2])),
+        ]
+        cache = {'Dataset 1': {'T': {'leads': axes}}}
+        namespace = dict(
+            time_d=time_dict_for_lead(cache, 0), var_grid={'Dataset 1': {'sst': ['T']}},
+            var='sst', ldi=0, nldi=3, ti=1, ld_lab_mat=['r0', 'r1', 'r2'],
+            time_dict_for_lead=time_dict_for_lead, time_index_for_lead=time_index_for_lead,
+            func_but_text_han={'LD time': unittest.mock.Mock()},
+        )
+        reload_flags = ('reload_map', 'reload_ew', 'reload_ns', 'reload_hov', 'reload_ts')
+        for click, expected_index, expected_date in (
+                ('LEFT', 1, datetime(2001, 1, 5)),
+                ('RIGHT', 0, datetime(2001, 1, 2)),
+                ('RIGHT', 2, datetime(2001, 1, 8)),
+                ('LEFT', 0, datetime(2001, 1, 2)),
+                ('MIDDLE', 0, datetime(2001, 1, 2))):
+            with self.subTest(click=click, expected_index=expected_index):
+                namespace['mouse_info'] = {'button': SimpleNamespace(name=click)}
+                namespace.update(dict.fromkeys(reload_flags, False))
+                exec(code, namespace)
+                self.assertEqual(namespace['ldi'], expected_index)
+                self.assertEqual(namespace['time_datetime'][namespace['ti']], expected_date)
+                self.assertEqual(namespace['ntime'], 2)
+                self.assertEqual(namespace['ti'], 1)
+                self.assertTrue(all(namespace[name] == (click != 'MIDDLE') for name in reload_flags))
+                namespace['func_but_text_han']['LD time'].set_text.assert_called_with(
+                    'LD time: r%i' % expected_index)
+
+
+class GeographicalAxisTests(unittest.TestCase):
+    def assert_geographical_scaling(self, axes):
+        xlim, ylim = axes.get_xlim(), axes.get_ylim()
+        centre = (np.mean(xlim), np.mean(ylim))
+        origin, longitude, latitude = axes.transData.transform(
+            [centre, (centre[0] + 1, centre[1]), (centre[0], centre[1] + 1)]
+        )
+        pixels_per_lon_km = abs(longitude[0] - origin[0]) / (111 * np.cos(np.deg2rad(centre[1])))
+        pixels_per_lat_km = abs(latitude[1] - origin[1]) / 111
+        self.assertAlmostEqual(pixels_per_lon_km, pixels_per_lat_km)
+
+    def test_fixed_limits_centres_directions_and_physical_scaling(self):
+        for fixed in ('x', 'y'):
+            for latitude in (0, 60):
+                for reverse in (False, True):
+                    with self.subTest(fixed=fixed, latitude=latitude, reverse=reverse):
+                        fig = plt.figure(figsize=(8, 4))
+                        self.addCleanup(plt.close, fig)
+                        axes = fig.add_axes([0.1, 0.2, 0.6, 0.5])
+                        xlim = (-10, 10)
+                        ylim = (latitude - 5, latitude + 5)
+                        if reverse:
+                            xlim, ylim = xlim[::-1], ylim[::-1]
+                        axes.set(xlim=xlim, ylim=ylim)
+                        with patch.object(fig.canvas, 'draw') as draw:
+                            new_xlim, new_ylim = calculate_map_limits(fig, axes, fixed)
+                        draw.assert_not_called()
+                        self.assertEqual(new_xlim if fixed == 'x' else new_ylim,
+                                         xlim if fixed == 'x' else ylim)
+                        self.assertAlmostEqual(np.mean(new_xlim), np.mean(xlim))
+                        self.assertAlmostEqual(np.mean(new_ylim), np.mean(ylim))
+                        self.assertEqual(new_xlim[0] > new_xlim[1], reverse)
+                        self.assertEqual(new_ylim[0] > new_ylim[1], reverse)
+                        axes.set(xlim=new_xlim, ylim=new_ylim)
+                        self.assert_geographical_scaling(axes)
+                        plt.close(fig)
+
+    def test_invalid_mode_and_polar_centre_are_explicit_errors(self):
+        fig, axes = plt.subplots()
+        self.addCleanup(plt.close, fig)
+        with self.assertRaisesRegex(ValueError, 'fixed'):
+            calculate_map_limits(fig, axes, 'z')
+        axes.set_ylim(89, 91)
+        with self.assertRaisesRegex(ValueError, 'latitude'):
+            calculate_map_limits(fig, axes)
+
+    def test_actual_button_cycles_both_ways_and_render_keeps_sections_aligned(self):
+        source = Path(__file__).resolve().parents[1] / 'NEMO_nc_slevel_viewer.py'
+        tree = ast.parse(source.read_text())
+        button = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name) and node.test.left.id == 'but_name'
+            and isinstance(node.test.comparators[0], ast.Constant)
+            and node.test.comparators[0].value == 'Axis'
+        )
+        render = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name) and node.test.left.id == 'axis_scale'
+            and isinstance(node.test.ops[0], ast.In)
+        )
+        parent = next(
+            node for node in ast.walk(tree)
+            if isinstance(getattr(node, 'body', None), list) and render in node.body
+        )
+        index = parent.body.index(render)
+        button_code = compile(ast.Module(body=button.body, type_ignores=[]), str(source), 'exec')
+        render_code = compile(
+            ast.Module(body=parent.body[index - 2:index + 3], type_ignores=[]),
+            str(source), 'exec',
+        )
+        fig = plt.figure(figsize=(9, 5))
+        self.addCleanup(plt.close, fig)
+        axes = [fig.add_axes(position) for position in
+                ([0.1, 0.1, 0.4, 0.8], [0.6, 0.6, 0.3, 0.3], [0.6, 0.1, 0.3, 0.3])]
+        label = fig.text(0.9, 0.9, 'Axis: Auto')
+        namespace = dict(
+            axis_scale='Auto', ax=axes, fig=fig, calculate_map_limits=calculate_map_limits,
+            cur_xlim=(-10, 10), cur_ylim=(50, 60), func_but_text_han={'Axis': label},
+        )
+        for direction, modes in (
+            ('LEFT', ('Equal', 'Geo X', 'Geo Y', 'Auto')),
+            ('RIGHT', ('Geo Y', 'Geo X', 'Equal', 'Auto')),
+        ):
+            for mode in modes:
+                with self.subTest(direction=direction, mode=mode):
+                    namespace['mouse_info'] = {'button': SimpleNamespace(name=direction)}
+                    exec(button_code, namespace)
+                    self.assertEqual(namespace['axis_scale'], mode)
+                    self.assertEqual(label.get_text(), 'Axis: ' + mode)
+                    exec(render_code, namespace)
+                    if mode.startswith('Geo'):
+                        self.assert_geographical_scaling(axes[0])
+                        np.testing.assert_allclose(axes[1].get_xlim(), axes[0].get_xlim())
+                        np.testing.assert_allclose(axes[2].get_xlim(), axes[0].get_ylim())
+                        fig.set_size_inches(7, 6)
+                        exec(render_code, namespace)
+                        self.assert_geographical_scaling(axes[0])
 
 
 class VariableButtonTests(unittest.TestCase):
@@ -407,6 +670,11 @@ class SaveFigureTests(unittest.TestCase):
                         do_Obs=do_obs, Obs_AbsAnom=True, Obs_pair_loc=True,
                         Obs_Type_load_lst=['SST'] if do_obs else None,
                         Obs_Type_load_dict={'SST': False} if do_obs else None,
+                        input_mode='filename-leads' if dataset_count == 1 else None,
+                        filename_lead=-12 if dataset_count == 1 else None,
+                        lead_index=0 if dataset_count == 1 else 2,
+                        ld_lst='0,1,2' if dataset_count == 2 else None,
+                        ld_lab_lst='-36,-12,012' if dataset_count == 2 else None,
                     )
                     with redirect_stdout(StringIO()), patch(
                         'NEMO_nc_slevel_viewer_lib_plotting_ui.pdb.set_trace',
@@ -445,6 +713,11 @@ class SaveFigureTests(unittest.TestCase):
                     self.assertEqual(args.trim_files, 'False')
                     self.assertEqual(args.clim, [-2.5, 17.25])
                     self.assertEqual(args.resample_freq, kwargs['resample_freq'])
+                    self.assertEqual(args.input_mode, kwargs['input_mode'])
+                    self.assertEqual(args.filename_lead, kwargs['filename_lead'])
+                    self.assertEqual(args.lead_index, kwargs['lead_index'])
+                    self.assertEqual(args.ld_lst, kwargs['ld_lst'])
+                    self.assertEqual(args.ld_lab_lst, kwargs['ld_lab_lst'])
                     self.assertEqual(args.fig_dir, str(Path(directory) / 'recipe_replay'))
                     with redirect_stdout(StringIO()):
                         replay_files, _ = process_argparse_fname_dict(args, args.gr_1st)

@@ -15,12 +15,12 @@ command, then add options as needed.
 1. Basic invocation
 -------------------
 
-    python NEMO_nc_slevel_viewer.py CONFIG "FILE_PATTERN"
+    python NEMO_nc_slevel_viewer.py [CONFIG] "FILE_PATTERN"
 
-Required positional arguments:
+Positional arguments:
 
     CONFIG
-        Model/configuration name. Common examples include AMM7, AMM15,
+        Optional model/configuration name. Common examples include AMM7, AMM15,
         CO9P2, ORCA12, ORCA025 and BALMFCORIG. A matching
         NEMO_nc_slevel_viewer_config_<CONFIG>.csv must be available.
 
@@ -29,6 +29,26 @@ Required positional arguments:
         For example:
 
             python NEMO_nc_slevel_viewer.py amm7 "/data/run_*/grid_T.nc"
+
+Without CONFIG, each unspecified dataset is detected from recognised full-grid
+dimension lengths in its first T-grid file (or another supplied grid if T is
+absent). Only file headers are read, not scientific arrays or reference meshes:
+
+    python NEMO_nc_slevel_viewer.py "/data/run_*/grid_T.nc"
+
+AMM15 and CO9P2 both have x=1458 and y=1345. Automatic detection assumes CO9P2
+and prints that assumption. To select AMM15, use the original explicit form.
+Other recognised native sizes include AMM7 (297 x 375), ORCA025 (1442 x 1207),
+ORCA12 (4322 x 3606), the supported ORCA ice grids, GULF18 and GCOAST.
+Known CMEMS sizes are mapped to their canonical CMEMS configurations; AMM7-sized
+files with 24 depth levels select CMEMSNWSLR. Aliases/specialist variants,
+cutouts, custom dimensions and unstructured WW3 inputs may require explicit
+CONFIG or --configs. Dimensions alone cannot distinguish every product.
+An unsupported size produces an error asking for an explicit configuration.
+
+An explicit positional CONFIG remains the default for all datasets. If it is
+omitted, datasets are detected independently. Per-dataset --configs entries
+always override detection, including --configs 1 AMM15 for Dataset 1.
 
 Quote wildcard patterns. The viewer expands and sorts the file matches.
 Configuration CSV files contain paths to mesh and vertical-coordinate data;
@@ -82,7 +102,7 @@ To compare AMM7 and AMM15:
         --datlabs 2 "AMM15"
 
     --configs DATASET_NUMBER CONFIG
-        Override the positional configuration for a dataset.
+        Override the positional configuration or automatic detection for a dataset.
 
     --datlabs DATASET_NUMBER LABEL
         Give a dataset a readable label in the interface and output.
@@ -228,10 +248,122 @@ definition can apply to all datasets/grids, one dataset, or one dataset/grid:
     --define_time 1 20261201000000 24
     --define_time 1 I 20261201000000 24
 
-For files containing multiple forecast lead times:
+Native NEMO input modes
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Use --input_mode to declare how the files should be read. Without it (and
+without the existing --ld_lst options), non-overlapping inputs keep all their
+records. A small initial time-coordinate check can detect ambiguity before a
+bulk open. Filename hints may locate promising pairs to inspect, but actual
+decoded file times must confirm the overlap; filenames never select a mode
+automatically. The ordinary lazy connection is then reused on the usual
+chronologically ordered series path, without a separate full header scan.
+Overlapping times trigger a startup choice, not an automatic forecast
+classification or silent removal of duplicates. Closing that chooser cancels
+loading. Choices already ruled out by the inspected timestamps are hidden.
+For overlapping one-record daily files, first-record/first-day cannot remove
+overlaps between different files. For the declared forecast filename convention,
+the chooser lists every available filename lead separately, plus an option
+to load all leads. Selecting one opens only that lead's files, not all leads
+with a different initial selection. Selecting several but not all leads is
+not implemented. The first-lead command-line mode remains a shortcut for the
+lowest available lead.
+Batch/headless runs must supply a mode for ambiguous inputs.
+
+Chooser labels describe time steps rather than internal record indices:
+"Load first time step from each file" selects record zero; "Load all time
+steps per file (switch between time steps)" loads each position separately.
+Individual filename choices show signed hours, e.g. "Load lead time +36 h
+only", alongside "Load all lead times (enable lead switching)". These labels
+do not infer which records are analysis or forecast. Command-line mode names
+remain unchanged.
+
+    --input_mode series
+        Retain every record in an ordinary time series. For example, 90 files
+        containing 24 hourly analysis samples retain all 2160 samples. The
+        combined time coordinate is checked before any by_coords operation
+        could discard duplicate valid times. Unsorted, non-overlapping series
+        can use --xarr_load_meth by_coords.
+
+    --input_mode first-record
+        Select record zero from each run file. Useful for the usual daily
+        Mersea analysis view. Do NOT use it to retain a full hourly analysis day.
+
+    --input_mode first-day
+        Retain the half-open 24-hour window beginning at each file's first
+        timestamp: one daily, four six-hourly, or 24 hourly samples. This is
+        not a fixed record count. Remaining overlaps are rejected, not removed.
+
+    --input_mode record-leads
+        Expose every record position in each run file through the LD time
+        button. For run_YYYYMMDD/*.mersea.* files, labels are valid time minus
+        the run-directory date at midnight, in hours: for example -36, -12,
+        12, 36, ... . These hours must agree across every supplied file/grid.
+        The CF time-units epoch is NOT assumed to be a run date. Other layouts,
+        invalid directory dates or inconsistent run-relative hours retain
+        r0, r1, ... record-position labels with an explanatory message.
+        No starting lead or number of analysis days is hard-coded. All nine
+        Mersea records are included when nine are present.
+        Record counts and offsets must match across files/grids/datasets;
+        incompatible inputs fail clearly. Use the existing --ld_lst options
+        when selecting a known common subset instead.
+
+    --input_mode first-lead
+        Use the same *YYYYMMDD_HH.LEAD.nc convention as filename-leads, but open
+        only the lowest numeric lead tag present in the supplied filenames.
+        For example, it selects -36 h if available, or -12 h for a collection
+        beginning at -12 h. There is no model/grid-based assumption about the
+        starting lead or number of analysis days. No other lead groups are
+        opened, and the LD time button is hidden because only one lead is loaded.
+
+        Nslv "*T*.nc" --input_mode first-lead
+
+    --input_mode filename-leads
+        Explicitly declare the convention *YYYYMMDD_HH.LEAD.nc, with integer
+        lead hours (signed or zero-padded), and one time record per file.
+        All available leads are opened, grouped by lead and ordered by run.
+        For example:
+
+        Nslv amm15 "/path/2D/prodm_op_am-dm.gridT_2d_*_00.*.nc" \
+            --input_mode filename-leads
+
+        To open only one specific filename lead, add --filename_lead HOURS:
+
+        Nslv "*T*.nc" --input_mode filename-leads --filename_lead -12
+
+        HOURS is the actual signed integer filename tag, not a list index.
+        Zero and positive leads are also accepted. This option requires
+        filename-leads mode; an unavailable lead is an error. Only the chosen
+        group is opened, and draft saved-plot commands preserve the choice.
+
+        Equal valid dates from different runs/leads are retained as distinct
+        forecasts. Missing runs remain gaps; duplicate run/lead pairs are
+        errors. Compared datasets/grids must have the same lead hours.
+        Grouping uses filenames only. Record counts and dates are checked
+        during the normal lazy opening, not in an additional pass over every
+        file. Progress is printed before opening each lead group.
+
+The mode applies to all supplied native grids. New run-file modes are not
+implemented for WW3 or increments; their existing loading options remain.
+Record-selection modes and ambiguous inputs can inspect per-file time
+coordinates for validation. This can add startup I/O on shared storage, but
+never reads model fields. File-check progress is printed for longer scans.
+Explicit series, first-lead and filename-leads avoid that separate full header pass.
+
+The LD time button cycles forwards on left-click and backwards on right-click,
+wrapping at either end. Switching leads updates dates and keeps the selected source run where possible.
+If that run is unavailable, the nearest available run is selected with a
+message. The forecast diagram uses each lead's actual valid dates, without
+adding labels as offsets, and masks missing run/lead pairs.
+--lead_index N chooses the initial position in the lead-button list (default
+0), not physical hours. Draft saved-plot commands retain the resolved mode,
+selected lead and existing lead-selection options.
+
+For files containing multiple forecast lead times, the original explicit
+record-selection options are still supported (do not mix with --input_mode):
 
     --ld_lst "0,1,2,3,4,5,6,7" \
-    --ld_lab_lst "-36,-12,012,036,060,084,108,132" \
+    --ld_lab_lst="-36,-12,012,036,060,084,108,132" \
     --ld_nctvar time_counter
 
     --ld_lst

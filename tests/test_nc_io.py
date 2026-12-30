@@ -1,5 +1,7 @@
 import unittest
-from datetime import datetime
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -7,10 +9,485 @@ from unittest.mock import patch
 
 import numpy as np
 import xarray as xr
+import dask
+import matplotlib.pyplot as plt
 
 import NEMO_nc_slevel_viewer_lib_argument_processing as arg_processing
 import NEMO_nc_slevel_viewer_lib_nc_io as nc_io
 from NEMO_nc_slevel_viewer_lib_plotting_ui import load_nemo_slice_zlev_helptext
+from NEMO_nc_slevel_viewer_lib_input_modes import (
+    prepare_input_mode, group_forecast_filenames, time_dict_for_lead,
+    time_index_for_lead, pack_forecast_series,
+)
+
+
+class InputModeTests(unittest.TestCase):
+    def test_wildcard_split_keeps_gridww3_out_of_native_forecast_grid(self):
+        files = [
+            '/tmp/prodm_op_am-dm.gridT_2d_20260603_00.-36.nc',
+            '/tmp/prodm_op_am-dm.gridWW3_2d_20260603_00.-36.nc',
+        ]
+        split = arg_processing.split_files_by_grid(files, 'T')
+        self.assertEqual(len(split['T']), 1)
+        self.assertEqual(split['T'][0], files[0])
+        self.assertEqual(split['WW3'], [files[1]])
+
+    def test_large_forecast_collection_prompts_before_bulk_open_or_full_header_scan(self):
+        files = []
+        for day in range(90):
+            run = datetime(2026, 6, 3) + timedelta(days=day)
+            for lead in (-36, -12, 12, 36, 60, 84, 108, 132, 156):
+                files.append('gridT_%s.%03i.nc' % (run.strftime('%Y%m%d_00'), lead))
+        files.sort()
+
+        def file_times(path, time_variable):
+            run, lead, suffix = Path(path).name[len('gridT_'):].split('.')
+            return np.array([datetime.strptime(run, '%Y%m%d_%H') + timedelta(hours=int(lead))])
+
+        chooser = unittest.mock.Mock(return_value=None)
+        with patch.object(nc_io, '_open_mfdataset_with_method',
+                          side_effect=AssertionError('Bulk open before asking about overlapping inputs')), \
+                patch('NEMO_nc_slevel_viewer_lib_input_modes._read_times',
+                      side_effect=file_times) as read_times, redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(ValueError, 'cancelled'):
+                prepare_input_mode({'Dataset 1': {'T': files}}, choose_mode=chooser)
+        chooser.assert_called_once()
+        self.assertLessEqual(read_times.call_count, 4)
+        self.assertEqual(chooser.call_args.kwargs['choices'], ['first-lead', 'filename-leads'])
+        self.assertEqual(chooser.call_args.kwargs['filename_leads'],
+                         [-36, -12, 12, 36, 60, 84, 108, 132, 156])
+
+        # Explicit filename grouping needs no separate per-file metadata pass.
+        with patch('NEMO_nc_slevel_viewer_lib_input_modes._read_times') as read_times:
+            with redirect_stdout(StringIO()):
+                options = prepare_input_mode({'Dataset 1': {'T': files}}, 'filename-leads')
+            read_times.assert_not_called()
+        self.assertEqual(len(options['labels']), 9)
+        self.assertEqual(sum(map(len, options['file_groups']['Dataset 1']['T'])), 810)
+        chooser.return_value = 'first-lead'
+        with patch.object(nc_io, '_open_mfdataset_with_method',
+                          side_effect=AssertionError('Bulk open before choosing a mode')), \
+                patch('NEMO_nc_slevel_viewer_lib_input_modes._read_times', side_effect=file_times), \
+                redirect_stdout(StringIO()):
+            options = prepare_input_mode({'Dataset 1': {'T': files}}, choose_mode=chooser)
+        self.assertEqual(options['mode'], 'first-lead')
+        self.assertEqual(options['labels'], ['-36'])
+        self.assertEqual(len(options['file_groups']['Dataset 1']['T']), 1)
+        self.assertEqual(len(options['file_groups']['Dataset 1']['T'][0]), 90)
+        self.assertTrue(all(path.endswith('.-36.nc')
+                            for path in options['file_groups']['Dataset 1']['T'][0]))
+        for lead in (-36, -12, 12, 36, 60, 84, 108, 132, 156):
+            with self.subTest(lead=lead), patch.object(
+                    nc_io, '_open_mfdataset_with_method',
+                    side_effect=AssertionError('Bulk open before choosing a mode')), \
+                    patch('NEMO_nc_slevel_viewer_lib_input_modes._read_times',
+                          side_effect=file_times) as read_times, redirect_stdout(StringIO()):
+                chooser.return_value = ('filename-leads', lead)
+                options = prepare_input_mode({'Dataset 1': {'T': files}}, choose_mode=chooser)
+                self.assertLessEqual(read_times.call_count, 4)
+                self.assertEqual(options['labels'], [str(lead)])
+                selected = options['file_groups']['Dataset 1']['T']
+                self.assertEqual(len(selected), 1)
+                self.assertEqual(len(selected[0]), 90)
+                self.assertTrue(all(path.endswith('.%03i.nc' % lead) for path in selected[0]))
+
+    @staticmethod
+    def make_file(directory, name, start, count, step_hours=24, base=0):
+        path = str(Path(directory) / name)
+        dates = np.datetime64(start) + np.arange(count) * np.timedelta64(step_hours, 'h')
+        xr.Dataset(
+            {'sst': (('time_counter', 'y', 'x'),
+                     np.broadcast_to(np.arange(count)[:, None, None] + base, (count, 2, 2)))},
+            coords={'time_counter': dates},
+        ).to_netcdf(path)
+        return path
+
+    def load(self, files, mode=None, chooser=None, method='nested', filename_lead=None):
+        filenames = {'Dataset 1': {'T': files}}
+        with redirect_stdout(StringIO()), dask.config.set(scheduler='synchronous'):
+            options = prepare_input_mode(filenames, mode, choose_mode=chooser,
+                                         filename_lead=filename_lead)
+            arrays = nc_io.create_xarr_dict(filenames)
+            count = len(options['labels'])
+            try:
+                nc_io.connect_to_files_with_xarray(
+                    list(filenames), filenames, arrays, count,
+                    list(range(count)) if count else None, options['labels'] if count else None,
+                    'time_counter', input_options=options, xarr_load_meth=method,
+                )
+                return options, [array.load() for array in arrays['Dataset 1']['T']]
+            finally:
+                for array in arrays['Dataset 1']['T']:
+                    array.close()
+
+    def test_hourly_analysis_keeps_all_records_without_prompt(self):
+        with TemporaryDirectory() as directory:
+            files = [self.make_file(directory, '%i.nc' % day,
+                                    '2001-01-0%iT00:30' % day, 24, 1)
+                     for day in (1, 2)]
+            chooser = unittest.mock.Mock()
+            with patch.object(nc_io.xarray, 'open_mfdataset',
+                              wraps=nc_io.xarray.open_mfdataset) as open_files:
+                options, arrays = self.load(files, chooser=chooser)
+                self.assertEqual(open_files.call_count, 1)
+            self.assertEqual(options['mode'], 'series')
+            self.assertEqual(arrays[0].sizes['time_counter'], 48)
+            np.testing.assert_array_equal(np.diff(arrays[0].time_counter.values),
+                                          np.full(47, np.timedelta64(1, 'h')))
+            chooser.assert_not_called()
+            _, reordered = self.load(files[::-1], 'series', method='by_coords')
+            np.testing.assert_array_equal(reordered[0].time_counter, arrays[0].time_counter)
+            # Explicit series avoids the separate metadata scan.
+            with patch('NEMO_nc_slevel_viewer_lib_input_modes._read_times') as read_times:
+                self.load(files, 'series')
+                read_times.assert_not_called()
+            _, first_day = self.load(files, 'first-day', chooser)
+            self.assertEqual(first_day[0].sizes['time_counter'], 48)
+            chooser.assert_not_called()
+
+    def test_filename_hints_do_not_override_actual_non_overlapping_times(self):
+        with TemporaryDirectory() as directory:
+            files = [
+                self.make_file(directory, 'gridT_20010101_00.036.nc', '2001-01-01', 1, base=101),
+                self.make_file(directory, 'gridT_20010102_00.012.nc', '2001-01-02', 1, base=202),
+            ]
+            chooser = unittest.mock.Mock()
+            options, arrays = self.load(files, chooser=chooser)
+            chooser.assert_not_called()
+            self.assertEqual(options['mode'], 'series')
+            np.testing.assert_array_equal(arrays[0].sst.values[:, 0, 0], [101, 202])
+
+    def test_first_lead_opens_only_the_earliest_filename_group(self):
+        for first_lead in (-36, -12):
+            with TemporaryDirectory() as directory:
+                files = []
+                for day in (3, 4):
+                    for lead in (first_lead, first_lead + 24, first_lead + 48):
+                        start = str(np.datetime64('2001-01-0%i' % day) + np.timedelta64(lead, 'h'))
+                        files.append(self.make_file(
+                            directory, 'gridT_2001010%i_00.%03i.nc' % (day, lead),
+                            start, 1, base=day * 100 + lead))
+                for mode in ('first-lead', None):
+                    with self.subTest(mode=mode, first_lead=first_lead), \
+                            patch.object(nc_io.xarray, 'open_mfdataset',
+                                         wraps=nc_io.xarray.open_mfdataset) as open_files:
+                        chooser = unittest.mock.Mock(return_value='first-lead')
+                        options, arrays = self.load(sorted(files), mode, chooser)
+                    self.assertEqual(options['labels'], [str(first_lead)])
+                    self.assertEqual(len(arrays), 1)
+                    np.testing.assert_array_equal(arrays[0].sst.values[:, 0, 0],
+                                                  [300 + first_lead, 400 + first_lead])
+                    self.assertEqual(arrays[0].time_counter.values[0],
+                                     np.datetime64('2001-01-03') + np.timedelta64(first_lead, 'h'))
+                    open_files.assert_called_once()
+                    opened_paths = open_files.call_args.args[0]
+                    self.assertEqual(len(opened_paths), 2)
+                    self.assertTrue(all(path.endswith('.%03i.nc' % first_lead) for path in opened_paths))
+
+    def test_any_filename_lead_opens_only_its_group(self):
+        with TemporaryDirectory() as directory:
+            files = []
+            for day in (3, 4):
+                for lead in (-36, -12, 0, 12, 36):
+                    start = str(np.datetime64('2001-01-0%i' % day) + np.timedelta64(lead, 'h'))
+                    files.append(self.make_file(
+                        directory, 'gridT_2001010%i_00.%03i.nc' % (day, lead),
+                        start, 1, base=day * 100 + lead))
+            for lead in (-36, -12, 0, 12, 36):
+                for mode in (None, 'filename-leads'):
+                    with self.subTest(lead=lead, mode=mode), patch.object(
+                            nc_io.xarray, 'open_mfdataset',
+                            wraps=nc_io.xarray.open_mfdataset) as open_files:
+                        chooser = unittest.mock.Mock(return_value=('filename-leads', lead))
+                        options, arrays = self.load(
+                            sorted(files), mode, chooser,
+                            filename_lead=lead if mode else None)
+                        self.assertEqual(options['filename_lead'], lead)
+                        self.assertEqual(options['labels'], [str(lead)])
+                        self.assertEqual(len(arrays), 1)
+                        np.testing.assert_array_equal(arrays[0].sst.values[:, 0, 0],
+                                                      [300 + lead, 400 + lead])
+                        np.testing.assert_array_equal(
+                            arrays[0].time_counter.values,
+                            np.array(['2001-01-03', '2001-01-04'], dtype='datetime64[h]')
+                            + np.timedelta64(lead, 'h'))
+                        open_files.assert_called_once()
+                        self.assertEqual(len(open_files.call_args.args[0]), 2)
+                        self.assertTrue(all(path.endswith('.%03i.nc' % lead)
+                                            for path in open_files.call_args.args[0]))
+            with self.assertRaisesRegex(ValueError, '48 h.*not available'):
+                self.load(sorted(files), 'filename-leads', filename_lead=48)
+            for mode in (None, 'series', 'first-lead', 'record-leads'):
+                with self.subTest(invalid_mode=mode), self.assertRaisesRegex(
+                        ValueError, 'filename_lead requires.*filename-leads'):
+                    self.load(sorted(files), mode, filename_lead=12)
+            with self.assertRaisesRegex(ValueError, '48 h.*not available'):
+                self.load(sorted(files), chooser=unittest.mock.Mock(
+                    return_value=('filename-leads', 48)))
+            with self.assertRaisesRegex(ValueError, 'Dataset 2/T.*12 h.*not available'):
+                prepare_input_mode(
+                    {'Dataset 1': {'T': sorted(files)},
+                     'Dataset 2': {'T': [path for path in files if path.endswith('.-12.nc')]}},
+                    'filename-leads', filename_lead=12)
+
+    def test_overlap_prompts_only_without_an_explicit_mode_and_can_cancel(self):
+        with TemporaryDirectory() as directory:
+            files = [self.make_file(directory, '%i.nc' % day,
+                                    '2001-01-0%iT12:00' % day, 9)
+                     for day in (1, 2)]
+            chooser = unittest.mock.Mock(return_value='first-record')
+            options, arrays = self.load(files, chooser=chooser)
+            self.assertEqual(options['mode'], 'first-record')
+            self.assertEqual(arrays[0].sizes['time_counter'], 2)
+            chooser.assert_called_once()
+            chooser.reset_mock()
+            self.load(files, 'first-record', chooser)
+            chooser.assert_not_called()
+            for callback, message in ((None, 'explicit mode'), (lambda message, **kwargs: None, 'cancelled')):
+                with self.assertRaisesRegex(ValueError, message):
+                    self.load(files, chooser=callback)
+            with self.assertRaisesRegex(ValueError, 'will not be silently deduplicated'):
+                self.load(files, 'series')
+            with self.assertRaisesRegex(ValueError, 'duplicate valid times'):
+                self.load(files, 'series', method='by_coords')
+
+    def test_first_day_uses_elapsed_hours_not_a_fixed_number_of_records(self):
+        with TemporaryDirectory() as directory:
+            files = [self.make_file(directory, '%i.nc' % day,
+                                    '2001-01-0%iT03:00' % day, 12, 6)
+                     for day in (1, 2)]
+            _, arrays = self.load(files, 'first-day')
+            self.assertEqual(arrays[0].sizes['time_counter'], 8)
+            np.testing.assert_array_equal(arrays[0].sst.values[:, 0, 0],
+                                          [0, 1, 2, 3, 0, 1, 2, 3])
+            # A 24-hour window is still ambiguous for runs only six hours apart.
+            files[1] = self.make_file(directory, 'short-run.nc', '2001-01-01T09:00', 12, 6)
+            with self.assertRaisesRegex(ValueError, 'still gives overlapping'):
+                self.load(files, 'first-day')
+
+    def test_record_leads_keep_all_nine_records_and_their_valid_dates(self):
+        with TemporaryDirectory() as directory:
+            files = [self.make_file(directory, '%i.nc' % day,
+                                    '2001-01-0%iT12:00' % day, 9, base=day * 100)
+                     for day in (1, 2)]
+            options, arrays = self.load(files, 'record-leads')
+            self.assertEqual(options['labels'], ['r%i' % index for index in range(9)])
+            for index, array in enumerate(arrays):
+                np.testing.assert_array_equal(array.sst.values[:, 0, 0], [100 + index, 200 + index])
+                self.assertEqual(array.time_counter.values[0],
+                                 np.datetime64('2001-01-01T12:00') + np.timedelta64(index, 'D'))
+            np.testing.assert_array_equal(arrays[0]._nslv_run_key, arrays[8]._nslv_run_key)
+            # A missing record must not silently change what a record index means.
+            files[1] = self.make_file(directory, 'short.nc', '2001-01-02T12:00', 8)
+            with self.assertRaisesRegex(ValueError, 'matching record counts'):
+                self.load(files, 'record-leads')
+
+    def test_mersea_record_labels_use_run_folder_dates_not_time_units_epoch(self):
+        for first_hour, step_hours in ((-36, 24), (-12, 24), (-36, 6), (-12.5, 6)):
+            with self.subTest(first_hour=first_hour, step_hours=step_hours), \
+                    TemporaryDirectory() as directory:
+                files = []
+                for day in (3, 4):
+                    folder = Path(directory) / ('run_2001010%i' % day)
+                    folder.mkdir()
+                    start = str(np.datetime64('2001-01-0%i' % day)
+                                + np.timedelta64(int(first_hour * 60), 'm'))
+                    path = self.make_file(folder, 'amm7vx.mersea.grid_T.nc',
+                                          start, 9, step_hours, base=day * 100)
+                    files.append(path)
+                options, arrays = self.load(files, 'record-leads')
+                self.assertEqual(options['labels'],
+                                 ['%g' % (first_hour + step_hours * i) for i in range(9)])
+                for index, array in enumerate(arrays):
+                    np.testing.assert_array_equal(array.sst.values[:, 0, 0],
+                                                  [300 + index, 400 + index])
+                    self.assertEqual(
+                        array.time_counter.values[0],
+                        np.datetime64('2001-01-03')
+                        + np.timedelta64(int(first_hour * 60) + index * step_hours * 60, 'm'))
+
+    def test_mersea_record_labels_fall_back_when_run_reference_is_uncertain(self):
+        for second_folder, second_name in (
+                ('unknown', 'amm7vx.mersea.grid_T.nc'),
+                ('run_20010104', 'other.grid_T.nc'),
+                ('run_20010105', 'amm7vx.mersea.grid_T.nc'),
+                ('run_20010230', 'amm7vx.mersea.grid_T.nc')):
+            with self.subTest(folder=second_folder, name=second_name), \
+                    TemporaryDirectory() as directory:
+                first = Path(directory) / 'run_20010103'
+                second = Path(directory) / second_folder
+                first.mkdir()
+                second.mkdir()
+                files = [self.make_file(first, 'amm7vx.mersea.grid_T.nc', '2001-01-01T12', 9),
+                         self.make_file(second, second_name, '2001-01-02T12', 9)]
+                with redirect_stdout(StringIO()) as output:
+                    options = prepare_input_mode({'Dataset 1': {'T': files}}, 'record-leads')
+                self.assertEqual(options['labels'], ['r%i' % index for index in range(9)])
+                self.assertIn('using record-position labels', output.getvalue())
+
+    def test_filename_leads_preserve_overlapping_forecasts_and_missing_runs(self):
+        with TemporaryDirectory() as directory:
+            files = []
+            for day in (1, 2, 3):
+                for lead in (12, 36):
+                    if day == 2 and lead == 36:
+                        continue
+                    start = str(np.datetime64('2001-01-0%i' % day) + np.timedelta64(lead, 'h'))
+                    files.append(self.make_file(
+                        directory, 'gridT_2001010%i_00.%03i.nc' % (day, lead),
+                        start, 1, base=day * 100 + lead))
+            options, arrays = self.load(files[::-1], 'filename-leads')
+            self.assertEqual(options['labels'], ['12', '36'])
+            self.assertEqual([array.sizes['time_counter'] for array in arrays], [3, 2])
+            # Same valid date, different run/lead: retain both values.
+            self.assertEqual(arrays[0].time_counter.values[1], arrays[1].time_counter.values[0])
+            self.assertEqual(arrays[0].sst.values[1, 0, 0], 212)
+            self.assertEqual(arrays[1].sst.values[0, 0, 0], 136)
+            dates, values = pack_forecast_series(
+                [array.time_counter.values for array in arrays],
+                [{'Dataset 1': array.sst.values[:, 0, 0]} for array in arrays],
+                [array._nslv_run_key.values for array in arrays],
+            )
+            self.assertEqual(values['Dataset 1'].shape, (2, 3))
+            self.assertTrue(values['Dataset 1'].mask[1, 1])
+            self.assertTrue(dates.mask[1, 1])
+            self.assertEqual(dates[1, 0], arrays[1].time_counter.values[0])
+            self.assertEqual(values['Dataset 1'][1, 2], 336)
+            fig, axis = plt.subplots()
+            try:
+                axis.plot(dates, values['Dataset 1'], '0.5')
+                fig.canvas.draw()
+            finally:
+                plt.close(fig)
+        with self.assertRaisesRegex(ValueError, 'duplicate run/lead'):
+            group_forecast_filenames(['a20010101_00.012.nc', 'b20010101_00.12.nc'])
+        with self.assertRaisesRegex(ValueError, 'requires'):
+            group_forecast_filenames(['ordinary.nc'])
+
+    def test_filename_leads_validate_records_and_duplicates_during_open(self):
+        with TemporaryDirectory() as directory:
+            path = self.make_file(directory, 'gridT_20010101_00.012.nc', '2001-01-01T12:00', 2)
+            with self.assertRaisesRegex(ValueError, 'requires one time record'):
+                self.load([path], 'filename-leads')
+            first = self.make_file(directory, 'gridT_20010102_00.012.nc', '2001-01-02T12:00', 1)
+            duplicate = self.make_file(directory, 'gridT_20010103_00.012.nc', '2001-01-02T12:00', 1)
+            with self.assertRaisesRegex(ValueError, 'duplicate valid times'):
+                self.load([first, duplicate], 'filename-leads')
+
+    def test_lead_switch_uses_cached_dates_and_keeps_source_run_not_valid_date(self):
+        axes = [
+            {'datetime': np.array([1, 2, 3]), 'run_keys': np.array([10, 20, 30])},
+            {'datetime': np.array([2, 4]), 'run_keys': np.array([10, 30])},
+        ]
+        cache = {'Dataset 1': {'T': {'leads': axes}, 'I': {'leads': [axes[0]]}}}
+        active = time_dict_for_lead(cache, 1)
+        np.testing.assert_array_equal(active['Dataset 1']['T']['datetime'], [2, 4])
+        np.testing.assert_array_equal(active['Dataset 1']['I']['datetime'], [1, 2, 3])
+        self.assertEqual(time_index_for_lead(axes[0], axes[1], 2), 1)
+        self.assertNotIn('datetime', cache['Dataset 1']['T'])
+
+
+class ConfigDetectionTests(unittest.TestCase):
+    @staticmethod
+    def make_header(directory, name, dimensions):
+        path = str(Path(directory) / name)
+        with nc_io.Dataset(path, 'w') as dataset:
+            for dimension, size in dimensions.items():
+                dataset.createDimension(dimension, size)
+        return path
+
+    def test_explicit_and_optional_config_syntax(self):
+        parser = arg_processing.load_NEMO_nc_viewer_parser('')
+        for arguments, expected in (
+            (['amm15', '*.nc'], 'amm15'),
+            (['*.nc'], None),
+            (['*.nc', '--configs', '1', 'AMM15'], None),
+        ):
+            with self.subTest(arguments=arguments):
+                args = parser.parse_args(arguments)
+                self.assertEqual(args.config, expected)
+                self.assertEqual(args.fname_lst, '*.nc')
+
+    def test_header_only_detection_and_co9p2_assumption(self):
+        cases = [
+            ({'x': 297, 'y': 375}, 'AMM7'),
+            ({'x': 1458, 'y': 1345}, 'CO9P2'),
+            ({'ni': 1442, 'nj': 1207}, 'ORCA025'),
+            ({'x': 4322, 'y': 3606}, 'ORCA12'),
+            ({'nx': 958, 'ny': 1240}, 'CMEMSNWS'),
+            ({'nx': 297, 'ny': 375, 'nz': 24}, 'CMEMSNWSLR'),
+        ]
+        with TemporaryDirectory() as directory:
+            for index, (dimensions, expected) in enumerate(cases):
+                with self.subTest(config=expected):
+                    path = self.make_header(directory, '%i.nc' % index, dimensions)
+                    output = StringIO()
+                    with redirect_stdout(output):
+                        self.assertEqual(nc_io.detect_config_from_netcdf(path), expected)
+                    if expected == 'CO9P2':
+                        self.assertIn('assuming CO9P2', output.getvalue())
+                        self.assertIn('AMM15 explicitly', output.getvalue())
+
+    def test_unknown_cutout_and_unstructured_dimensions_require_config(self):
+        with TemporaryDirectory() as directory:
+            for index, dimensions in enumerate(
+                ({'x': 10, 'y': 20}, {'seapoint': 394316})
+            ):
+                path = self.make_header(directory, '%i.nc' % index, dimensions)
+                with self.assertRaisesRegex(ValueError, 'Supply CONFIG explicitly'):
+                    nc_io.detect_config_from_netcdf(path)
+
+    def test_dataset_detection_and_explicit_overrides(self):
+        parser = arg_processing.load_NEMO_nc_viewer_parser('')
+        with TemporaryDirectory() as directory:
+            first = self.make_header(directory, 'first.nc', {'x': 297, 'y': 375})
+            second = self.make_header(directory, 'second.nc', {'x': 1458, 'y': 1345})
+            files = {'Dataset 1': {'U': [first]}, 'Dataset 2': {'T': [second]}}
+            with redirect_stdout(StringIO()):
+                detected = arg_processing.process_argparse_configd(
+                    parser.parse_args([first]), list(files), files
+                )
+            self.assertEqual(detected, {1: 'AMM7', 2: 'CO9P2'})
+            for arguments in (
+                ['amm7', first, '--configs', '2', 'amm15'],
+                [first, '--configs', '1', 'amm7', '--configs', '2', 'amm15'],
+            ):
+                with patch.object(nc_io, 'detect_config_from_netcdf') as detect:
+                    explicit = arg_processing.process_argparse_configd(
+                        parser.parse_args(arguments), list(files), files
+                    )
+                self.assertEqual(explicit, {1: 'AMM7', 2: 'AMM15'})
+                detect.assert_not_called()
+            with patch.object(nc_io, 'detect_config_from_netcdf') as detect:
+                inherited = arg_processing.process_argparse_configd(
+                    parser.parse_args(['amm15', first]), list(files), files
+                )
+            self.assertEqual(inherited, {1: 'AMM15', 2: 'AMM15'})
+            detect.assert_not_called()
+
+    def test_main_accepts_both_forms_and_explicit_lbc_override(self):
+        import NEMO_nc_slevel_viewer as viewer
+
+        with TemporaryDirectory() as directory:
+            path = self.make_header(directory, 'input.nc', {'x': 1458, 'y': 1345})
+            cases = [
+                (['Nslv', path], 'CO9P2', 'T'),
+                (['Nslv', 'amm15', path], 'AMM15', 'T'),
+                (['Nslv', path, '--configs', '1', 'co9p2_lbc'], 'CO9P2_LBC', 'T_1'),
+                (['Nslv', 'amm15', path, '--input_mode', 'filename-leads', '--lead_index', '2'],
+                 'AMM15', 'T'),
+            ]
+            for arguments, config, grid in cases:
+                with self.subTest(arguments=arguments), \
+                        patch.object(viewer.sys, 'argv', arguments), \
+                        patch.object(viewer, 'nemo_slice_zlev') as run_viewer, \
+                        redirect_stdout(StringIO()), self.assertRaises(SystemExit):
+                    viewer.main()
+                self.assertEqual(run_viewer.call_args.kwargs['configd'], {1: config})
+                self.assertEqual(run_viewer.call_args.kwargs['gr_1st'], grid)
+                if '--input_mode' in arguments:
+                    self.assertEqual(run_viewer.call_args.kwargs['input_mode'], 'filename-leads')
+                    self.assertEqual(run_viewer.call_args.kwargs['lead_index'], 2)
 
 
 class ConnectToFilesWithXarrayTests(unittest.TestCase):

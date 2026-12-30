@@ -43,6 +43,44 @@ NP_coor = np.array([RotNPole_lon,RotNPole_lat])
 SP_coor = np.array([RotSPole_lon,RotSPole_lat])
 
 
+def calculate_map_limits(fig, ax, fixed='x'):
+    """Return geographically proportioned longitude/latitude limits.
+
+    Preserve the requested axis ('x' or 'y') and the other axis's centre and
+    direction. Equal distances in kilometres are approximated at the current
+    central latitude, using cos(latitude) for longitude-degree distances.
+    This is the geographical calculation from the external plotting helper,
+    restricted to the viewer's needs and without an extra canvas draw.
+
+    The axes must belong to fig and have positive pixel dimensions and finite,
+    non-zero longitude/latitude spans. Returns (xlim, ylim) as two tuples.
+    It does not change the axes or load any data.
+    """
+    if fixed not in ('x', 'y'):
+        raise ValueError("fixed must be 'x' or 'y'.")
+    if ax.figure is not fig:
+        raise ValueError('The map axes must belong to the supplied figure.')
+    xlim, ylim = ax.get_xlim(), ax.get_ylim()
+    width, height = ax.get_window_extent().size
+    dx, dy = abs(xlim[1] - xlim[0]), abs(ylim[1] - ylim[0])
+    latitude = np.mean(ylim)
+    if (not np.isfinite([*xlim, *ylim, width, height]).all()
+            or width <= 0 or height <= 0 or dx == 0 or dy == 0):
+        raise ValueError('Map limits and axes dimensions must be finite and non-zero.')
+    if not -90 < latitude < 90:
+        raise ValueError('The central latitude must be between -90 and 90 degrees.')
+    axes_ratio = width / height
+    coslat = np.cos(np.deg2rad(latitude))
+    if fixed == 'x':
+        span = np.copysign(dx * coslat / axes_ratio, ylim[1] - ylim[0])
+        ylim = (latitude - span / 2, latitude + span / 2)
+    else:
+        centre = np.mean(xlim)
+        span = np.copysign(dy * axes_ratio / coslat, xlim[1] - xlim[0])
+        xlim = (centre - span / 2, centre + span / 2)
+    return xlim, ylim
+
+
 class VariableButtonPanel(matplotlib.artist.Artist):
     """Paged variable controls sharing the viewer's figure-coordinate hit boxes."""
 
@@ -509,7 +547,9 @@ def build_figure_recipe(*,fname_dict,Dataset_lst,configd,dataset_lab_d,thd,gr_1s
                         var,ii,jj,ti,zz,z_meth,secdataset_proc,xlim,ylim,zlim_max,
                         clim,clim_sym,clim_pair,do_grad,vis_curr,Time_Diff,resample_freq,
                         fig_dir,fig_lab,fig_cutout,fig_fname_lab,do_Obs,
-                        Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict):
+                        Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict,
+                        input_mode=None,lead_index=0,ld_lst=None,ld_lab_lst=None,ld_nctvar='time_counter',
+                        filename_lead=None):
     """Build the draft shell command for the current selection, not the legacy batch."""
     header = [
         '# ===== BEGIN DRAFT RECIPE: CURRENT PLOT =====',
@@ -519,7 +559,7 @@ def build_figure_recipe(*,fname_dict,Dataset_lst,configd,dataset_lab_d,thd,gr_1s
         '# Input lists are already file-thinned; --trim_files False prevents thinning twice.',
         '# Spatial bounds below use the resolved index ranges, not the original lon/lat request.',
         '# Replay output goes into a recipe_replay subdirectory to protect the original images.',
-        '# Not yet captured: custom dimensions/renames/time definitions, EOS, lead-time and',
+        '# Not yet captured: custom dimensions/renames/time definitions, EOS,',
         '# tidal/ensemble selections, regrid settings, contours/Hovmoller/mask toggles,',
         '# colormap changes, panel visibility and other interactive styling.',
         '# Automatic colour limits will be recalculated; explicit --clim values are retained.',
@@ -561,6 +601,15 @@ def build_figure_recipe(*,fname_dict,Dataset_lst,configd,dataset_lab_d,thd,gr_1s
         command.append(['--clim', *np.asarray(clim).ravel()])
     if resample_freq is not None:
         command.append(['--resample_freq', resample_freq])
+    if input_mode is not None:
+        command.append(['--input_mode', input_mode])
+    if filename_lead is not None:
+        command.append(['--filename_lead', filename_lead])
+    if ld_lst is not None:
+        command.append(['--ld_lst', ld_lst])
+        if ld_lab_lst is not None:
+            command.append(['--ld_lab_lst=' + ld_lab_lst])
+    command.extend([['--lead_index', lead_index], ['--ld_nctvar', ld_nctvar]])
     if fig_fname_lab is not None:
         command.append(['--fig_fname_lab', fig_fname_lab])
     if do_Obs:
@@ -586,7 +635,9 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
                       figsuptitfontsize,time_datetime,date_fmt,configd,zlim_max,lon_d,lat_d,
                       cur_xlim,cur_ylim,vis_curr,fname_dict,justplot_secdataset_proc,
                       justplot_z_meth_zz,clim_sym,clim_pair,clim,Time_Diff,do_Obs,
-                      Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict,gr_1st):
+                      Obs_AbsAnom,Obs_pair_loc,Obs_Type_load_lst,Obs_Type_load_dict,gr_1st,
+                      input_mode=None,lead_index=0,ld_lst=None,ld_lab_lst=None,ld_nctvar='time_counter',
+                      filename_lead=None):
 
 
     figdpi = 90
@@ -709,7 +760,8 @@ def save_figure_funct(*,fig_dir,secdataset_proc,Dataset_lst,dataset_diff_oper_di
         vis_curr=vis_curr,Time_Diff=Time_Diff,resample_freq=resample_freq,fig_dir=fig_dir,
         fig_lab=fig_lab,fig_cutout=fig_cutout,fig_fname_lab=fig_fname_lab,do_Obs=do_Obs,
         Obs_AbsAnom=Obs_AbsAnom,Obs_pair_loc=Obs_pair_loc,Obs_Type_load_lst=Obs_Type_load_lst,
-        Obs_Type_load_dict=Obs_Type_load_dict)
+        Obs_Type_load_dict=Obs_Type_load_dict,input_mode=input_mode,lead_index=lead_index,
+        ld_lst=ld_lst,ld_lab_lst=ld_lab_lst,ld_nctvar=ld_nctvar,filename_lead=filename_lead)
 
     try:
 
@@ -1380,6 +1432,54 @@ def current_barb(x1,y1,u_in,v_in,evx = 2,evy = 2,x0 = 0,y0 = 2,arrow_style = 'ba
     return handle
 
 
+def choose_input_mode(message, choices=None, first_lead=None, filename_leads=None):
+    """Return a mode, or ('filename-leads', hour) for one filename lead."""
+    from matplotlib.widgets import Button
+
+    buttons_to_show = [
+        ('first-record', 'Load first time step from each file'),
+        ('first-day', 'Load first 24 hours from each file (keep all time steps)'),
+        ('record-leads', 'Load all time steps per file (switch between time steps)'),
+        ('first-lead', 'Load lowest available lead time only'
+         + (' (%s h)' % first_lead if first_lead is not None else '')),
+        ('filename-leads', 'Load all lead times (enable lead switching)'),
+        ('series', 'Load all time steps in one time series'),
+    ]
+    if choices is not None:
+        buttons_to_show = [(mode, label) for mode, label in buttons_to_show if mode in choices]
+    if filename_leads:
+        expanded_buttons = []
+        for mode, label in buttons_to_show:
+            if mode == 'first-lead':
+                expanded_buttons.extend(
+                    (('filename-leads', lead), 'Load lead time %+d h only' % lead)
+                    for lead in filename_leads)
+            else:
+                expanded_buttons.append((mode, label))
+        buttons_to_show = expanded_buttons
+    fig = plt.figure(figsize=(9, max(5, 2.4 + 0.42 * len(buttons_to_show))))
+    if fig.canvas.required_interactive_framework is None:
+        plt.close(fig)
+        raise ValueError('Overlapping inputs require --input_mode with a non-interactive backend.')
+    fig.suptitle('Choose how to load these files')
+    fig.text(0.06, 0.88, textwrap.fill(message, 105), va='top', fontsize=9)
+    selected = []
+    buttons = []
+
+    def select(mode):
+        selected.append(mode)
+        plt.close(fig)
+
+    row_height = 0.6 / len(buttons_to_show)
+    for index, (mode, label) in enumerate(buttons_to_show):
+        button = Button(fig.add_axes(
+            [0.06, 0.65 - (index + 1) * row_height, 0.88, row_height * 0.8]), label)
+        button.on_clicked(lambda event, mode=mode: select(mode))
+        buttons.append(button)
+    plt.show(block=True)
+    return selected[0] if selected else None
+
+
 def pop_up_opt_window(opt_but_names,opt_but_sw = None):
     '''
     ##example inputs
@@ -1739,11 +1839,13 @@ def get_help_text(help_type,help_but):
             help_text = help_text + 'Clicking on this cycles through these options, which is reflected in the button label '
             help_text = help_text + '(Col: Linear Col: High, Col: Low).'
         elif help_but == 'Axis':
-            help_text = help_text + 'Changes the x- and y-axis scaling for the map axis (a) between Axis: Auto and Axis: Equal '
-            help_text = help_text + '(with button labels updating) where Axis: Auto maximises the x and y ranges, '
-            help_text = help_text + 'which can distort the map image, and Axis: Equal where one 1 degree of latitude is '
-            help_text = help_text + 'the same size as 1 degree of longitude, which is also a distortion, but sometime less so.'
-            help_text = help_text + ''
+            help_text = help_text + 'Left-click cycles forwards and right-click backwards through: '
+            help_text = help_text + 'Axis: Auto, Axis: Equal, Axis: Geo X, Axis: Geo Y. '
+            help_text = help_text + 'Auto fills the map axes; Equal gives longitude and latitude degrees equal scaling. '
+            help_text = help_text + 'Geo X keeps the longitude limits and adjusts latitude limits; '
+            help_text = help_text + 'Geo Y keeps latitude limits and adjusts longitude limits. '
+            help_text = help_text + 'Both Geo modes approximate equal distances in kilometres at the map centre, '
+            help_text = help_text + 'accounting for central latitude and the physical axes dimensions.'
         #elif help_but == 'Clim: Reset':
         #    help_text = help_text + 'Resets the colour map limits to the default (showing the 5th and 95th percentile values of the image).'
         #    help_text = help_text + ''
@@ -1796,7 +1898,7 @@ def get_help_text(help_type,help_but):
             help_text = help_text + ''
             help_text = help_text + ''
         elif help_but == 'LD time':
-            help_text = help_text + 'Cycles through lead times if a series of forecasts are loaded.'
+            help_text = help_text + 'Cycles through loaded lead times: left-click forwards, right-click backwards, wrapping at either end.'
             help_text = help_text + ''
             help_text = help_text + ''
         elif help_but == 'Fcst Diag':
@@ -1886,14 +1988,19 @@ def load_nemo_slice_zlev_helptext():
     
     When calling from the command line, it uses a mix of positional values, and keyword value pairs, via argparse.
 
-    The first two positional keywords are the NEMO configuration "config", 
-    and the second is the list of input file names "fname_lst" - this is the for the first 
-    data set, for the T grid other file list are provided with the --files argument - see later.
+    The required positional argument is the input file pattern "fname_lst".
+    An optional NEMO configuration "config" may precede it. If omitted,
+    recognised full-grid dimensions are detected from the first input file
+    of each dataset. AMM15 and CO9P2 share dimensions: CO9P2 is assumed and
+    the assumption is printed. Supply AMM15 explicitly to override.
+    Cutouts, specialist variants and unstructured WW3 files may need an
+    explicit configuration. Other file lists use --files - see later.
     
-    config: should be AMM7, AMM15, CO9p2, ORCA025, ORCA12. Other configurations will be supported soon. 
+    config: optional, e.g. AMM7, AMM15, CO9p2, ORCA025, ORCA12.
     fname_lst: supports wild cards, but should be  enclosed in quotes.
     e.g.
     python NEMO_nc_slevel_viewer_dev.py amm15 "/directory/to/some/files/prodm_op_am-dm.gridT*-36.nc" 
+    python NEMO_nc_slevel_viewer.py "/directory/to/some/files/prodm_op_am-dm.gridT*-36.nc"
 
     if using a variable in the file list use:
 
@@ -2183,4 +2290,4 @@ def load_nemo_slice_zlev_helptext():
 
 
 
-__all__ = ['scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'shared_percentile_clim', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']
+__all__ = ['calculate_map_limits', 'scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'shared_percentile_clim', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']

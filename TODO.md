@@ -1,6 +1,6 @@
 # NEMO viewer to-do list
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
 
 This is the shared project backlog. Keep this file up to date when tasks,
 requirements or decisions change, so it can be used without access to the
@@ -13,6 +13,12 @@ existing behaviour. Section order is not a request to implement everything in
 that order.
 
 The canonical viewer is [NEMO_nc_slevel_viewer.py](NEMO_nc_slevel_viewer.py).
+
+Current milestone: **feature freeze for user testing** following the optional
+configuration and geographical-axis changes in section 9. Leave the other
+feature/refactoring items pending unless the user explicitly resumes them.
+Exception approved 2026-12-30: the bounded input-loading work in section 10,
+using the Mersea, hourly analysis and separate-file forecasts as test cases.
 
 ## Overall requirements
 
@@ -391,6 +397,133 @@ for other grids.
 
 Dependency: the new `amm153` index file should be produced and verified using
 the improved generation function.
+
+## 9. Final changes before user testing
+
+- [x] Make the leading configuration optional while preserving both command
+  forms: `Nslv amm15 "*.nc"` and `Nslv "*.nc"`.
+
+Automatic detection reads recognised full-grid dimension lengths from file
+headers. Each unspecified dataset is detected independently; explicit
+configurations and `--configs` overrides are respected. Where AMM15 and CO9P2
+share dimensions, assume CO9P2 and print that assumption, as requested.
+Unsupported layouts/cutouts require an explicit configuration rather than
+an arbitrary guess. Specialist products can share dimensions, so use an
+explicit configuration when the canonical detected configuration is unsuitable.
+
+- [x] Extend Axis to Auto, Equal, Geo X and Geo Y, with left-click cycling
+  forwards and right-click backwards.
+
+Geo X preserves longitude limits and adjusts latitude limits; Geo Y preserves
+latitude limits and adjusts longitude limits. Use the existing geographical
+limit calculation, adapted into the viewer library without an external module
+dependency or extra canvas draw. Account for the central latitude and axes
+dimensions, preserve centres/directions and keep section limits aligned.
+
+- [ ] User-test these changes with representative datasets and the interactive
+  Matplotlib backend before resuming further development.
+
+Automated verification: 51 affected I/O and plotting tests passed, including
+the new CLI integration and geographical-axis cases. Desktop interaction and
+real-data user testing remain to be done. Check both command forms, explicit
+AMM15 versus default CO9P2, comparisons/overrides, all four Axis modes in both
+directions, zooming and layout changes.
+
+## 10. Explicit analysis/forecast input interpretation
+
+- [x] Add clearly named input modes: ordinary series, first record, first
+  24-hour window, record-position leads and declared filename leads.
+- [x] If neither a mode nor existing `--ld_lst` is supplied, detect ambiguous
+  overlapping times and ask the user; do not infer forecast semantics.
+  Batch/headless runs require an explicit choice.
+- [x] Preserve all 24 hourly analysis samples per already-selected analysis-day
+  file. Reuse the ordinary lazy connection for unambiguous default series.
+- [x] Group one-record `*YYYYMMDD_HH.LEAD.nc` files using that explicitly
+  declared convention, retaining equal valid times across distinct runs/leads.
+- [x] Cache dates for each lead; update dates on lead switching. Use actual
+  valid dates in the forecast diagram rather than adding labels as offsets.
+- [x] Preserve existing `--ld*` selections and record loading choices/selected
+  leads in draft saved-plot commands.
+- [x] Reject incompatible record counts/offsets and duplicate run/lead pairs.
+  Keep missing runs as gaps and mask them in the forecast diagram.
+- [x] Fix the slow pre-chooser path reported for all 810 separate forecast
+  files. Probe a few actual time coordinates before bulk opening; hide choices
+  already proved invalid (first-day cannot separate overlapping one-record
+  files). Validate filename-lead records while opening instead of scanning all
+  headers twice, and print progress for longer scans and lead-group opens.
+- [x] Offer both first filename lead only and all filename leads in the chooser.
+  `--input_mode first-lead` filters to the lowest numeric filename lead before
+  any dataset is opened. Display that actual tag (-36 h, -12 h, etc.); do not
+  infer it from configuration or assume how many days are analysis.
+- [x] Expand that chooser to list every available filename lead separately,
+  alongside loading all leads. Open only the selected group and preserve its
+  hour tag in saved commands using `--filename_lead`. Resize the chooser so
+  all nine available leads and the all-leads option remain visible.
+  Selecting several but not all leads remains deferred.
+- [x] Use plain-language startup chooser labels: time steps instead of record
+  positions, explicit signed lead hours, and all lead times instead of filename
+  leads. Keep loading behaviour and command-line mode names unchanged.
+- [x] Make LD time cycle forwards on left-click and backwards on right-click,
+  wrapping at either end while keeping the selected source run and valid dates.
+- [x] For `run_YYYYMMDD/*.mersea.*`, calculate record-lead hour labels from
+  valid times minus the run-directory date, checking agreement across all
+  supplied files/grids. Never use the CF time-units epoch as a run reference.
+  Keep explained record-position labels where that convention is unavailable
+  or inconsistent.
+- [x] Initialise the forecast-diagram figure independently of T-S profile
+  availability, fixing the first-click crash for surface-only forecast files.
+  Preserve an explicitly selected initial lead during button setup.
+- [ ] Desktop user testing: Mersea analysis and all records, the 24-hour
+  analysis files, and the 2D forecast files. Check the startup chooser
+  (including cancel), lead dates, same-run selection, diagram and saved replay.
+
+Scope of this first version: one interpretation for all supplied native grids.
+Compared grids/datasets must share record positions or filename lead hours.
+New run-file modes do not replace the specialist WW3/increment paths.
+`first-day` starts at the first timestamp, not an inferred run/reference date.
+Six-hourly analysis windows use time differences, not hard-coded record counts.
+Unrecognised filename conventions require a future explicit profile, not
+automatic guessing. Other backlog features remain paused.
+
+Verification before the startup-delay follow-up: 59 affected I/O and plotting tests passed, including chooser
+selection/cancellation, the actual lead-button handler, missing-run diagram
+rendering and saved-command parsing. Real-file lazy checks retained all 2160
+hourly analysis records, all nine positions from three Mersea files, and all
+27 separate forecast files across nine leads. No model fields were computed
+in those real-file checks. Desktop interaction remains a user-testing task.
+
+Startup-delay follow-up: 62 affected tests pass. With all 810 real forecast
+filenames, the choice callback was reached in approximately 1.1 seconds after
+four small time-coordinate reads, before any bulk dataset open. All filenames
+were then grouped without an additional header scan. A complete 90-file lead
+retained all 90 daily records during lazy-open validation.
+
+Remaining cost: the current forecast viewer still opens all selected lead
+groups before displaying data. One 90-file group took about 30 seconds in the
+shared-storage check, so the complete nine-lead load can still take minutes.
+The early-choice fix does not make that actual I/O instantaneous. For analysis
+alone, restrict the pattern to one lead (e.g. `*_00.-36.nc`), rather than
+loading all nine. Deferring other leads until selected would be separate work.
+
+The first-lead choice now does that filtering within the viewer, without
+requiring a narrower wildcard. Regression checks cover both -36 h and -12 h
+starts, opening only the selected group, saved-command replay, and creating
+and reopening the forecast diagram without T-S profiles or visible Hov/Time.
+Latest verification: 64 affected tests pass. With all 810 real filenames
+supplied, first-lead passed only the 90 -36 h files to the bulk loader and
+retained all 90 dates. Omitting -36 h from the supplied inputs selected -12 h
+without a model/grid setting. Actual loading still depends on shared-storage
+speed; the complete single-group lazy check took about 32 seconds here.
+
+Any-single-lead follow-up: 66 affected tests pass, covering all nine chooser
+buttons plus all-leads, signed/zero lead selection, opening only the chosen
+files, explicit errors for unavailable leads, and saved-command replay.
+
+Reverse-cycling/Mersea-label follow-up: 68 affected tests pass. Checks cover
+both wrap directions, unchanged source-run selection, -36 h/-12 h starts,
+six-hourly and fractional-hour labels, and uncertain-reference fallbacks.
+Time-coordinate-only validation of all 10 supplied real Mersea files gives
+-36, -12, 12, 36, 60, 84, 108, 132, 156 h; no model fields were read.
 
 ## Completed or superseded context
 

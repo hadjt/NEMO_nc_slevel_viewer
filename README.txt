@@ -15,6 +15,8 @@ NEMO_nc_slevel_viewer.py                   main(): parses arguments, then nemo_s
 NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules below, so old imports keep working.
   lib_argument_processing                  command line options and config (NEMO_nc_slevel_viewer_config_*.csv) handling.
   lib_nc_io / lib_data_loading             opening netCDF files, variable and dimension lookup, loading time slices.
+  lib_input_modes                          explicit native analysis/forecast interpretations and overlap checks;
+                                           imported directly by the viewer and loader.
   lib_grid_coordinates                     grid/coordinate helpers, thinning indices, lon/lat <-> i/j.
   lib_regrid                               depth interpolation (zslice), Dataset 2 -> Dataset 1 regridding, gradients.
   lib_xsect                                cross-sections and Hovmoller-style panels.
@@ -38,8 +40,52 @@ NEMO_nc_slevel_viewer_lib.py               re-exports all the lib_* modules belo
 Tests: module load scitools && PYTHONPATH=. python tests/test_regrid.py   (likewise the other tests/test_*.py).
 Rule of thumb: stored regrid weights and cached arrays must never be modified in place; copy first.
 
-When running at the command line, at the very least, you need to give the configuration your using 
-(AMM7, AMM15, CO9p2, ORCA12, ORCA025) and some NEMO NC files. 
+When running at the command line, supply a file path or quoted wildcard pattern.
+The leading configuration is optional; both forms work:
+
+python NEMO_nc_slevel_viewer.py amm15 "*.nc"
+python NEMO_nc_slevel_viewer.py "*.nc"
+
+Without a configuration, recognised full-grid dimensions are detected using
+file headers only. AMM15-sized grids assume CO9P2, with a printed explanation;
+give AMM15 explicitly to override. Explicit --configs overrides are respected.
+With no positional configuration each dataset is detected independently;
+otherwise additional datasets inherit it as before.
+Cutouts, specialist variants and unstructured WW3 grids may still need an
+explicit configuration. See COMMAND_LINE_GUIDE.txt for details.
+
+Analysis and forecast inputs
+---------------------------
+Ordinary non-overlapping time series retain every record, including all 24
+samples in an hourly analysis-day file. If times overlap and neither a mode
+nor the existing --ld_lst selection was given, a startup chooser asks how to
+interpret the inputs. No forecast convention or analysis window is guessed.
+Small time-coordinate probes ask before a bulk open when they establish an
+overlap; choices known not to resolve it are hidden. Filename-lead inputs are
+grouped without a separate full header scan, then validated as each group
+opens, with progress messages.
+Use explicit modes in scripts (especially batch/headless runs):
+
+    --input_mode series          all records in an ordinary time series
+    --input_mode first-record    first record per run file (daily Mersea view)
+    --input_mode first-day       first 24 hours per file, preserving subdaily samples
+    --input_mode record-leads    selectable record positions in Mersea-style files
+    --input_mode first-lead      only the lowest filename lead from *YYYYMMDD_HH.LEAD.nc
+    --input_mode filename-leads  all selectable leads from *YYYYMMDD_HH.LEAD.nc files
+
+The chooser lists every available filename lead separately, plus "Load all
+lead times (enable lead switching)". Choosing one opens only that lead's files.
+The hours come from the supplied filename tags, not an assumed starting lead based on the
+model/grid. To select one explicitly, use --input_mode filename-leads
+--filename_lead -12 (or another available hour tag). Saved commands retain it.
+
+The lead button cycles forwards on left-click and backwards on right-click,
+wrapping at either end. The forecast diagram uses actual file dates.
+For run_YYYYMMDD/*.mersea.* files, record-lead labels show hours from the
+run-directory date, provided they agree across all supplied files/grids.
+Other layouts retain r0, r1, ... rather than inventing forecast hours. The CF
+time-units epoch is not a run date. See COMMAND_LINE_GUIDE.txt for conventions,
+missing-run behaviour, validation, --lead_index and the retained --ld* options.
 
 The configuration name pulls in the correct configuration csv file (e.g. NEMO_nc_slevel_viewer_config_AMM15.csv), 
 which contains the (local) location of the model mesh file, the name of the gdept variable within the mesh, and 
@@ -61,6 +107,13 @@ python NEMO_nc_slevel_viewer.py amm7  "/path/to/files*grid_?.nc"
 
 Time can be controlled with the |< << < ■ > >> >| buttons (first, loop back, step back, stop, step forward, loop forward, last), as in ncview. 
 Clicking anywhere else stops the playing and is actioned.
+
+The Axis button cycles forwards with left-click and backwards with right-click:
+Auto -> Equal -> Geo X -> Geo Y. Auto fills the map axes; Equal uses equal
+longitude/latitude degree scaling. Geo X keeps longitude limits and adjusts
+latitude limits; Geo Y keeps latitude limits and adjusts longitude limits.
+The Geo modes approximate equal distances in kilometres at the central
+latitude, using the axes' physical dimensions, without an extra canvas draw.
 
 Example useage:
 ====================

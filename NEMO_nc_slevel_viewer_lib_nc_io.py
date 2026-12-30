@@ -49,7 +49,7 @@ def load_nc_dims(tmp_data):
 
     Parameters
     ----------
-    tmp_data : xarray.Dataset
+    tmp_data : xarray.Dataset or netCDF4.Dataset
         Dataset whose dimensions are examined.
 
     Returns
@@ -85,12 +85,12 @@ def load_nc_dims(tmp_data):
 
     '''
     
-    nc_dims = [ss for ss in tmp_data._dims.keys()]
+    nc_dims = list(tmp_data.dimensions if isinstance(tmp_data, Dataset) else tmp_data.sizes)
 
-    poss_zdims = ['depth','deptht','depthu','depthv','depthw','z', 'nc','nav_lev']
+    poss_zdims = ['depth','deptht','depthu','depthv','depthw','z','nz', 'nc','nav_lev']
     poss_tdims = ['time_counter','time','t']
-    poss_xdims = ['x','X','lon','ni','x_grid_T','x_grid_U','x_grid_V', 'lon','longitude','xbt','xbT','xbU','xbV','xb']
-    poss_ydims = ['y','Y','lat','nj','y_grid_T','y_grid_U','y_grid_V', 'lat','latitude','yb']
+    poss_xdims = ['x','X','nx','lon','ni','x_grid_T','x_grid_U','x_grid_V', 'lon','longitude','xbt','xbT','xbU','xbV','xb']
+    poss_ydims = ['y','Y','ny','lat','nj','y_grid_T','y_grid_U','y_grid_V', 'lat','latitude','yb']
 
 
     '''
@@ -131,6 +131,59 @@ def load_nc_dims(tmp_data):
         else:
             t_dim = ''
     return x_dim, y_dim, z_dim,t_dim
+
+
+def detect_config_from_netcdf(data_file):
+    """Infer a canonical full-grid configuration from netCDF dimension lengths.
+
+    Only the file header is read; scientific arrays and reference meshes are
+    not loaded. Sizes are (x, y), matching the configured full-grid meshes.
+    AMM15 and CO9P2 share a size: assume CO9P2 and report that assumption.
+    Specialist variants, cutouts and unstructured WW3 files may need an
+    explicit configuration instead.
+
+    Returns the uppercase configuration name. Raises ValueError for unsupported
+    dimensions and propagates file-opening errors to the command-line caller.
+    """
+    grid_configs = {
+        (297, 375): 'AMM7',
+        (1458, 1345): 'CO9P2',
+        (1442, 1207): 'ORCA025',
+        (1440, 1205): 'ORCA025ICE',
+        (4322, 3606): 'ORCA12',
+        (4320, 3604): 'ORCA12ICE',
+        (584, 432): 'GULF18',
+        (902, 777): 'GCOAST',
+        (1238, 1046): 'BALMFCORIG',
+        (958, 1240): 'CMEMSNWS',
+        (763, 774): 'CMEMSBAL',
+        (591, 261): 'CMEMSBS',
+        (4320, 2041): 'CMEMSGLO',
+        (871, 1078): 'CMEMSIBI',
+        (1287, 380): 'CMEMSMED',
+        (2880, 1440): 'CMEMSSLTAC',
+    }
+    with Dataset(data_file) as dataset:
+        x_dim, y_dim, z_dim, _ = load_nc_dims(dataset)
+        if not x_dim or not y_dim:
+            raise ValueError(
+                'Cannot detect configuration from %s: no recognised x/y '
+                'dimensions. Supply CONFIG explicitly.' % data_file
+            )
+        shape = (len(dataset.dimensions[x_dim]), len(dataset.dimensions[y_dim]))
+        config = grid_configs.get(shape)
+        if shape == (297, 375) and z_dim and len(dataset.dimensions[z_dim]) == 24:
+            config = 'CMEMSNWSLR'
+        if config is None:
+            raise ValueError(
+                'Cannot detect configuration from %s: %s=%i, %s=%i. '
+                'Supply CONFIG explicitly for this grid or cutout.'
+                % (data_file, x_dim, shape[0], y_dim, shape[1])
+            )
+    if shape == (1458, 1345):
+        print('AMM15 and CO9P2 share dimensions 1458 x 1345; assuming CO9P2. '
+              'Supply AMM15 explicitly to override.')
+    return config
 
 
 def load_nc_var_name_list(tmp_data,x_dim, y_dim, z_dim,t_dim,tide_harm_d=None):
@@ -503,7 +556,8 @@ def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
     return ncvar_names, dimensions, selectable_vars, var_dimensions
 
 
-def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
+def _open_mfdataset_with_method(fnames, xarr_load_meth='nested', preprocess=None,
+                              check_series=False, inspect_only=False):
     """
     Open files with xarray.open_mfdataset using the chosen combine method.
 
@@ -513,6 +567,9 @@ def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
     for many large files. It falls back to 'by_coords' (with a message) if no
     time dimension is found or the resulting time axis is not increasing.
     'by_coords' orders the files by their coordinates: slower but robust.
+    A preprocess function can select records lazily. check_series prevents
+    by_coords from silently dropping duplicate samples. inspect_only returns
+    the unsorted concatenation so input-mode discovery can inspect and reuse it.
     """
     import xarray
     if xarr_load_meth not in ('nested', 'by_coords'):
@@ -530,16 +587,45 @@ def _open_mfdataset_with_method(fnames, xarr_load_meth='nested'):
             ds = xarray.open_mfdataset(
                 fnames, combine='nested', concat_dim=tdim, parallel=True,
                 data_vars='minimal', coords='minimal', compat='override',
+                preprocess=preprocess,
                 drop_variables=_DROP_TIME_VARS)
             tvals = ds[tdim].values if tdim in ds.coords else None
-            if tvals is None or len(tvals) < 2 or bool(np.all(tvals[1:] > tvals[:-1])):
+            if inspect_only or tvals is None or len(tvals) < 2 or bool(np.all(tvals[1:] > tvals[:-1])):
                 return ds
             ds.close()
+            if check_series and len(np.unique(tvals)) != len(tvals):
+                raise ValueError('Series contains duplicate valid times. Choose '
+                                 '--input_mode first-record, first-day, record-leads or filename-leads '
+                                 'for overlapping inputs. Records will not be silently deduplicated.')
             print("xarr_load_meth='nested': time axis not increasing (file order?), "
                   "falling back to 'by_coords'")
 
-    return xarray.open_mfdataset(fnames, combine='by_coords', parallel=True,
-                                 drop_variables=_DROP_TIME_VARS)
+    if check_series:
+        # Check the concatenated samples before by_coords can discard overlaps.
+        with xarray.open_dataset(fnames[0]) as first:
+            dimension = next((name for name in ('time_counter', 'time', 't')
+                              if name in first.dims), None)
+        expected_count = None
+        if dimension is not None:
+            with xarray.open_mfdataset(
+                    fnames, combine='nested', concat_dim=dimension, parallel=True,
+                    preprocess=preprocess, data_vars='minimal', coords='minimal',
+                    compat='override', drop_variables=_DROP_TIME_VARS) as probe:
+                if dimension not in probe.coords:
+                    raise ValueError('Series time dimension has no coordinate; check --define_time.')
+                values = probe[dimension].values
+                if len(np.unique(values)) != len(values):
+                    raise ValueError('Series contains duplicate valid times; choose a run-file input mode.')
+                expected_count = len(values)
+    result = xarray.open_mfdataset(fnames, combine='by_coords', parallel=True,
+                                  preprocess=preprocess, drop_variables=_DROP_TIME_VARS)
+    if check_series and expected_count is not None:
+        values = result[dimension].values
+        if len(values) != expected_count or not np.all(values[1:] > values[:-1]):
+            result.close()
+            raise ValueError('Combining series would lose records or retain overlapping times; '
+                             'choose an explicit run-file input mode.')
+    return result
 
 
 # NEMO time_centered (and its bounds) are not used; the viewer uses time_counter.
@@ -555,7 +641,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         do_all_WW3 = False,
         define_time_dict = None,
         tide_harm_d = None,
-        xarr_load_meth = 'nested'):
+        xarr_load_meth = 'nested',
+        input_options = None):
     """
     Open the input files with xarray and catalogue their variables, dimensions and times.
 
@@ -601,6 +688,9 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
         order along the time dimension, without comparing coordinates;
         'by_coords' (slower, robust) sorts the files by their coordinate
         values. Use 'by_coords' if file names do not sort chronologically.
+    input_options : dict, optional
+        Explicit native input interpretation from prepare_input_mode. Existing
+        --ld_lst loading is retained when this is None.
 
     Returns
     -------
@@ -683,7 +773,32 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
             time_d[tmp_datstr][tmpgrid] = {}
             # Increments don't have multiple lead times like other grids.
             if tmpgrid not in  ['I','In','Ic']:
-                if (nldi == 0) : # If only loading one lead time:   
+                if (input_options is not None and input_options['mode'] != 'series'
+                        and tmpgrid not in input_options['file_groups'].get(tmp_datstr, {})):
+                    # Special grids (notably WW3) found by a wildcard are loaded with
+                    # their existing handling, not with native-NEMO forecast groups.
+                    continue
+                prepared = None if input_options is None else input_options.get(
+                    'opened_datasets', {}).get((tmp_datstr, tmpgrid))
+                if prepared is not None:
+                    xarr_dict[tmp_datstr][tmpgrid].append(prepared)
+                elif (input_options is not None and input_options['mode'] != 'series'
+                      and tmpgrid in input_options['file_groups'].get(tmp_datstr, {})):
+                    from functools import partial
+                    from NEMO_nc_slevel_viewer_lib_input_modes import select_input_records
+
+                    for lead_index, files in enumerate(input_options['file_groups'][tmp_datstr][tmpgrid]):
+                        label = input_options['labels'][lead_index] if input_options['labels'] else input_options['mode']
+                        print('Opening %s/%s, %s: %i files...'
+                              % (tmp_datstr, tmpgrid, label, len(files)), flush=True)
+                        select_records = partial(
+                            select_input_records, mode=input_options['mode'],
+                            lead_index=lead_index, time_variable=ld_nctvar,
+                        )
+                        xarr_dict[tmp_datstr][tmpgrid].append(
+                            _open_mfdataset_with_method(
+                                files, xarr_load_meth, preprocess=select_records, check_series=True))
+                elif (nldi == 0) : # If only loading one lead time:
                     if tmpgrid == 'WW3':
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             _open_ww3_mfdataset(fname_dict[tmp_datstr][tmpgrid])
@@ -691,7 +806,8 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                     else:
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             _open_mfdataset_with_method(
-                                fname_dict[tmp_datstr][tmpgrid], xarr_load_meth))
+                                fname_dict[tmp_datstr][tmpgrid], xarr_load_meth,
+                                check_series=input_options is not None))
 
                 else: # if loading different lead times. 
                     for li,(ldi,ldilab) in enumerate(zip(ldi_ind_mat, ld_lab_mat)): 
@@ -2032,4 +2148,4 @@ def extract_time_from_xarr(xarr_dict_in,ex_fname_in,time_varname_in,t_dim,
 
 
 
-__all__ = ['load_nc_dims', 'load_nc_var_name_list', 'load_nc_var_name_list_WW3', 'load_nn_amm15_amm7_wgt', 'load_nn_amm7_amm15_wgt', 'connect_to_files_with_xarray', 'remove_extra_end_file_dict', 'trim_file_dict', 'create_col_lst', 'create_xarr_dict', 'create_Dataset_lst', 'load_grid_dict', 'create_config_fnames_dict', 'create_rootgrp_gdept_dict', 'create_gdept_ncvarnames', 'create_ncvar_lon_lat_time_dict', 'find_cutout_indices', 'find_cutout_indices_from_netcdf', 'create_lon_lat_dict', 'resample_xarray', 'extract_time_from_xarr']
+__all__ = ['load_nc_dims', 'detect_config_from_netcdf', 'load_nc_var_name_list', 'load_nc_var_name_list_WW3', 'load_nn_amm15_amm7_wgt', 'load_nn_amm7_amm15_wgt', 'connect_to_files_with_xarray', 'remove_extra_end_file_dict', 'trim_file_dict', 'create_col_lst', 'create_xarr_dict', 'create_Dataset_lst', 'load_grid_dict', 'create_config_fnames_dict', 'create_rootgrp_gdept_dict', 'create_gdept_ncvarnames', 'create_ncvar_lon_lat_time_dict', 'find_cutout_indices', 'find_cutout_indices_from_netcdf', 'create_lon_lat_dict', 'resample_xarray', 'extract_time_from_xarr']
