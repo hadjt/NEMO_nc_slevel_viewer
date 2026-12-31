@@ -37,6 +37,21 @@ except ImportError:
     from NEMO_nc_slevel_viewer_lib_observations import obs_get_Obs_Type_load_lst
 
 
+class _OnePerLineArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser whose usage line (shown with errors and -h) lists one option per line."""
+
+    def format_usage(self):
+        formatter = self._get_formatter()
+        lines = []
+        for action in sorted(self._actions, key=lambda a: bool(a.option_strings)):
+            if action.option_strings:
+                args = '' if action.nargs == 0 else ' ' + formatter._format_args(action, action.dest.upper())
+                lines.append('[%s%s]' % (action.option_strings[-1], args))
+            else:
+                lines.append(formatter._format_args(action, action.dest))
+        return 'usage: %s\n  %s\n' % (self.prog, '\n  '.join(lines))
+
+
 def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     """
     Create the argparse parser for the NEMO netCDF viewer, with all its command line options.
@@ -60,7 +75,7 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
     """
         
     #https://towardsdatascience.com/a-simple-guide-to-command-line-arguments-with-argparse-6824c30ab1c3
-    parser = argparse.ArgumentParser(description='An interactive tool for plotting NEMO data',
+    parser = _OnePerLineArgumentParser(description='An interactive tool for plotting NEMO data',
         formatter_class=argparse.RawDescriptionHelpFormatter,  
         epilog=nemo_slice_zlev_helptext)
 
@@ -151,6 +166,7 @@ def load_NEMO_nc_viewer_parser(nemo_slice_zlev_helptext):
         "files must sort chronologically (gaps from missing files are kept as jumps in time). "
         "'by_coords': SLOW but robust. Files are ordered and checked using their coordinate values; use if 'nested' gives wrong or odd results. "
         "Only affects loading a single lead time (not lead time, WW3 or increment loading).")
+    parser.add_argument('--WW3_weights', type=str, required=False, help = 'netCDF file mapping WW3 sea points onto the NEMO grid (NWS_WW3_nn_ind, AMM15_mask). Must match the number of sea points in the WW3 files. default: the reference file for the AMM15 or CO9P2 config (see create_WW3_nn_weights to make one)')
     parser.add_argument('--do_all_WW3', type=str, required=False, help = 'True/False. Include all WW3 variables rather than the standard subset. default False')
 
     parser.add_argument('--use_xarray_gdept', type=str, required=False, help = 'True/False. Use xarray for the gdept depth array. default False')
@@ -356,7 +372,8 @@ def split_files_by_grid(file_lst, gr_default):
     out = {}
     for ss in file_lst:
         basename = os.path.basename(ss)
-        if re.search(r'grid_?WW3(?![A-Za-z])', basename):
+        # WW3 files are named either ...gridWW3... or e.g. 20260829_amm15w.out_grd.00.-12.nc
+        if re.search(r'grid_?WW3(?![A-Za-z])|\.out_grd\.', basename):
             tmp_gr = 'WW3'
         else:
             tmp_match = re.search(r'grid_?([TUVW])(?![A-Za-z])', basename)

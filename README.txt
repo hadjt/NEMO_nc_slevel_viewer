@@ -52,7 +52,12 @@ give AMM15 explicitly to override. Explicit --configs overrides are respected.
 With no positional configuration each dataset is detected independently;
 otherwise additional datasets inherit it as before.
 Cutouts, specialist variants and unstructured WW3 grids may still need an
-explicit configuration. See COMMAND_LINE_GUIDE.txt for details.
+explicit configuration. WW3 files with a seapoint dimension default to CO9P2;
+the matching WW3 weights file (AMM15 or CO9P2) is chosen from the config, or
+set with --WW3_weights. Weights are made with create_WW3_nn_weights
+(lib_grid_coordinates). If no T files are found, the first WW3 grid is used as
+the first dataset. Usage errors list one option per line.
+See COMMAND_LINE_GUIDE.txt for details.
 
 Analysis and forecast inputs
 ---------------------------

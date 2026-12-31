@@ -343,8 +343,15 @@ remain unchanged.
         during the normal lazy opening, not in an additional pass over every
         file. Progress is printed before opening each lead group.
 
-The mode applies to all supplied native grids. New run-file modes are not
-implemented for WW3 or increments; their existing loading options remain.
+The mode applies to all supplied native grids. WW3 files named
+*YYYYMMDD_*.HH.LO[_HI].nc (e.g. 20260829_amm15w.out_grd.00.012_060.nc) also
+work with first-lead and filename-leads, including WW3-only directories. A
+WW3 lead label is the middle hour of a forecast day: lead L loads the 24
+hourly records from run+L-11h (01:00) to run+L+12h (the following midnight),
+matching the NEMO hourly convention. The 25th (previous midnight) record is
+dropped, and a range LO_HI covers leads LO, LO+24, ... HI. Without
+--input_mode, several leads mixed together give an error under --justplot,
+otherwise the chooser is shown. Increments keep their existing loading options.
 Record-selection modes and ambiguous inputs can inspect per-file time
 coordinates for validation. This can add startup I/O on shared storage, but
 never reads model fields. File-check progress is printed for longer scans.
@@ -377,7 +384,7 @@ record-selection options are still supported (do not mix with --input_mode):
         Name of the netCDF time variable used for lead-time selection.
         Defaults to time_counter.
 
-WW3 lead labels currently supported by the loader are -36, -12, 012, 036,
+(Fallback for old-style WW3 names.) WW3 lead labels supported by the loader are -36, -12, 012, 036,
 060, 084, 108, 132, 156, 180, 204 and 228.
 
 
@@ -548,6 +555,14 @@ positional input and for each additional grid. Then map the dimensions with
         Save requested plots without entering the interactive viewer. Related
         comma-separated options are --justplot_date_ind,
         --justplot_z_meth_zz and --justplot_secdataset_proc.
+
+    --WW3_weights FILE
+        netCDF file mapping WW3 sea points onto the NEMO grid (NWS_WW3_nn_ind,
+        AMM15_mask). Default: the AMM15 reference file for config AMM15, the
+        CO9P2 file (regrid_WW3_CO9p2_nn_mask.nc) for CO9P2; both are in
+        reffiles/SSF. The number of sea points must match the WW3 files, or
+        the viewer stops with an error. New files are made with
+        create_WW3_nn_weights in lib_grid_coordinates.
 
     --do_all_WW3 True|False
         Include all WW3 variables rather than the standard subset.

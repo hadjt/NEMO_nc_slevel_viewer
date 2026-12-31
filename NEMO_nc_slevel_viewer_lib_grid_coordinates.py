@@ -156,6 +156,69 @@ def rotated_grid_to_amm15(lon_in,lat_in, SP_coor = np.array([ -2.5, -37.5])):
     return lon_old,lat_old
 
 
+def create_WW3_nn_weights(WW3_fname, NEMO_T_fname, outputfname, t_var='votemper'):
+    """
+    Create the nearest-neighbour index and mask file used to show WW3 sea points on the NEMO grid.
+
+    Replaces the old script routine, and is fast (a k-d tree, rather than a loop over every
+    NEMO point). For every NEMO grid cell it finds the nearest WW3 sea point, measured in
+    degrees of lon/lat, as before. A new file is needed whenever the WW3 sea points change,
+    e.g. for a new grid such as CO9P2. Use the result with --WW3_weights.
+
+    Parameters
+    ----------
+    WW3_fname : str
+        A WW3 file with a seapoint dimension and longitude/latitude (rotated pole) variables.
+    NEMO_T_fname : str
+        A NEMO T grid file with nav_lon, nav_lat and t_var, whose land mask is used.
+    outputfname : str
+        New netCDF file, holding NWS_WW3_nn_ind and AMM15_mask on (y, x).
+    t_var : str
+        2D or 3D variable on the NEMO grid whose first level/time is masked on land.
+
+    Returns
+    -------
+    NWS_WW3_nn_ind, AMM15_mask : arrays (y, x)
+
+    Example
+    -------
+    >>> create_WW3_nn_weights('20260829_amm15w.out_grd.00.-12.nc', 'gridT.nc', 'regrid_WW3_nn_mask.nc')
+    """
+    from scipy.spatial import cKDTree
+
+    with Dataset(WW3_fname) as rootgrp:
+        lon_WW3_raw = rootgrp.variables['longitude'][:]
+        lat_WW3_raw = rootgrp.variables['latitude'][:]
+        # rotated pole in the file is the north pole; the transform wants the south pole
+        SP_coor = np.array([-2.5, -37.5])
+        if 'rotated_pole' in rootgrp.variables:
+            pole = rootgrp.variables['rotated_pole']
+            SP_coor = np.array([float(pole.grid_north_pole_longitude) - 180., -float(pole.grid_north_pole_latitude)])
+    lon_WW3, lat_WW3 = rotated_grid_to_amm15(np.asarray(lon_WW3_raw), np.asarray(lat_WW3_raw), SP_coor=SP_coor)
+
+    with Dataset(NEMO_T_fname) as rootgrp:
+        nav_lon = rootgrp.variables['nav_lon'][:]
+        nav_lat = rootgrp.variables['nav_lat'][:]
+        tdata = rootgrp.variables[t_var]
+        T_mask = np.ma.getmaskarray(tdata[(0,) * (tdata.ndim - 2) + (slice(None), slice(None))])
+    ny, nx = nav_lon.shape
+
+    tree = cKDTree(np.column_stack([lat_WW3, lon_WW3]))
+    _, nn_ind = tree.query(np.column_stack([np.asarray(nav_lat).ravel(), np.asarray(nav_lon).ravel()]))
+    nn_ind = nn_ind.reshape(ny, nx)
+
+    with Dataset(outputfname, 'w', format='NETCDF4') as rootgrp_out:
+        rootgrp_out.createDimension('x', nx)
+        rootgrp_out.createDimension('y', ny)
+        rootgrp_out.n_seapoint = int(lon_WW3.size)
+        ind_nc = rootgrp_out.createVariable('NWS_WW3_nn_ind', 'i4', ('y', 'x'), fill_value=-999., zlib=True)
+        mask_nc = rootgrp_out.createVariable('AMM15_mask', 'i4', ('y', 'x'), fill_value=-999., zlib=True)
+        ind_nc[:, :] = nn_ind
+        mask_nc[:, :] = T_mask
+    print('Output:', outputfname)
+    return nn_ind, T_mask
+
+
 def reduce_rotamm15_grid(nav_lon, nav_lat):
     """
     Reduce the 2D AMM15 lon/lat arrays to 1D axes in the rotated grid.
@@ -1273,4 +1336,4 @@ def lonlat_iijj_amm15(loni_in,latj_in):
 
 
 
-__all__ = ['rotated_grid_transform', 'rotated_grid_from_amm15', 'rotated_grid_to_amm15', 'reduce_rotamm15_grid', 'testing_rot_pole', 'lon_lat_to_str', 'profile_line', 'jjii_from_lon_lat', 'load_xypos_dict', 'load_xypos', 'cut_down_xypos', 'int_ind_wgt_from_xypos', 'int_ind_wgt_from_xypos_func', 'ind_from_lon_lat', 'ind_from_lon_lat_ext', 'lonlat_iijj_amm15']
+__all__ = ['rotated_grid_transform', 'rotated_grid_from_amm15', 'rotated_grid_to_amm15', 'create_WW3_nn_weights', 'reduce_rotamm15_grid', 'testing_rot_pole', 'lon_lat_to_str', 'profile_line', 'jjii_from_lon_lat', 'load_xypos_dict', 'load_xypos', 'cut_down_xypos', 'int_ind_wgt_from_xypos', 'int_ind_wgt_from_xypos_func', 'ind_from_lon_lat', 'ind_from_lon_lat_ext', 'lonlat_iijj_amm15']

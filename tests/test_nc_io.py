@@ -428,14 +428,14 @@ class ConfigDetectionTests(unittest.TestCase):
                         self.assertIn('assuming CO9P2', output.getvalue())
                         self.assertIn('AMM15 explicitly', output.getvalue())
 
-    def test_unknown_cutout_and_unstructured_dimensions_require_config(self):
+    def test_unknown_cutout_requires_config_but_ww3_seapoints_assume_co9p2(self):
         with TemporaryDirectory() as directory:
-            for index, dimensions in enumerate(
-                ({'x': 10, 'y': 20}, {'seapoint': 394316})
-            ):
-                path = self.make_header(directory, '%i.nc' % index, dimensions)
-                with self.assertRaisesRegex(ValueError, 'Supply CONFIG explicitly'):
-                    nc_io.detect_config_from_netcdf(path)
+            path = self.make_header(directory, 'cutout.nc', {'x': 10, 'y': 20})
+            with self.assertRaisesRegex(ValueError, 'Supply CONFIG explicitly'):
+                nc_io.detect_config_from_netcdf(path)
+            path = self.make_header(directory, 'ww3.nc', {'seapoint': 675403})
+            with redirect_stdout(StringIO()):
+                self.assertEqual(nc_io.detect_config_from_netcdf(path), 'CO9P2')
 
     def test_dataset_detection_and_explicit_overrides(self):
         parser = arg_processing.load_NEMO_nc_viewer_parser('')
@@ -1265,6 +1265,47 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
                 self.load_ww3_dataset("024")
 
         set_trace.assert_not_called()
+
+
+class WW3LeadSelectionTests(unittest.TestCase):
+    def test_lead_selects_file_by_range_and_hourly_records_after_midnight(self):
+        with TemporaryDirectory() as tmp:
+            run = datetime(2026, 8, 29)
+            paths = []
+            # (filename lead part, first hour, last hour) relative to the run, midnight to midnight
+            for name, first, last in (('-36', -48, -24), ('-12', -24, 0),
+                                      ('012_060', 0, 72), ('084_156', 72, 168)):
+                times = [run + timedelta(hours=h) for h in range(first, last + 1)]
+                path = Path(tmp) / ('20260829_amm15w.out_grd.00.%s.nc' % name)
+                xr.Dataset({'hs': ('time', np.arange(len(times), dtype=float))},
+                           coords={'time': times}).to_netcdf(path)
+                paths.append(str(path))
+
+            for label, start in (('-36', -47), ('012', 1), ('036', 25), ('156', 145)):
+                ds = nc_io._open_ww3_mfdataset(paths, lead_time_label=label)
+                expected = [np.datetime64(run + timedelta(hours=start + h)) for h in range(24)]
+                np.testing.assert_array_equal(ds.time.values, expected)
+
+            with self.assertRaisesRegex(ValueError, 'No WW3 files cover lead'):
+                nc_io._open_ww3_mfdataset(paths, lead_time_label='300')
+
+    def test_ww3_only_leads_follow_input_mode(self):
+        from NEMO_nc_slevel_viewer_lib_input_modes import prepare_input_mode
+        names = ['20260829_amm15w.out_grd.00.-36.nc', '20260829_amm15w.out_grd.00.012_060.nc',
+                 '20260829_amm15w.out_grd.00.084_156.nc']
+        fnames = {'Dataset 1': {'WW3': names}}
+
+        first = prepare_input_mode(fnames, 'first-lead')
+        self.assertEqual(first['labels'], ['-36'])
+        every = prepare_input_mode(fnames, 'filename-leads')
+        self.assertEqual(every['labels'], ['-36', '12', '36', '60', '84', '108', '132', '156'])
+        one = prepare_input_mode(fnames, 'filename-leads', filename_lead=36)
+        self.assertEqual(one['labels'], ['36'])
+        with self.assertRaisesRegex(ValueError, 'explicit mode is required'):
+            prepare_input_mode(fnames)
+        # A single lead needs no question; existing WW3 loading is kept
+        single = prepare_input_mode({'Dataset 1': {'WW3': names[:1]}})
+        self.assertEqual(single['mode'], 'series')
 
 
 if __name__ == "__main__":

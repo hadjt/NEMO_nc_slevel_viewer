@@ -140,7 +140,7 @@ def nemo_slice_zlev(config = 'amm7',
     use_xarray_gdept = True,
     force_dim_d = None,xarr_rename_master_dict=None,
     EOS_d = None,gr_1st = None,do_match_time = True,
-    do_addtimedim = None, do_all_WW3 = False, xarr_load_meth = 'nested',
+    do_addtimedim = None, do_all_WW3 = False, WW3_weights = None, xarr_load_meth = 'nested',
     input_mode = None, lead_index = 0, filename_lead = None):
 
     ###cp# Start initialization timing before applying defaults and preparing datasets.
@@ -235,10 +235,15 @@ def nemo_slice_zlev(config = 'amm7',
     if trim_files:
         fname_dict = trim_file_dict(fname_dict,thd)
 
+    # The new --input_mode options and the older --ld_lst lead options are alternative
+    # ways of describing forecast leads, so they cannot be combined.
     if (input_mode is not None or filename_lead is not None) and ld_lst is not None:
         raise ValueError('Use either --input_mode or the existing --ld_lst options, not both.')
     input_options = None
     if ld_lst is None:
+        # Inspect only time coordinates and filenames (never model fields) to decide how the
+        # files form a series or a set of forecast leads. If time ranges overlap and no mode
+        # was given, this asks the user via choose_input_mode (or raises when running --justplot).
         init_timer.append((datetime.now(), 'Input interpretation started'))
         input_options = prepare_input_mode(
             fname_dict, input_mode, ld_nctvar,
@@ -623,10 +628,25 @@ def nemo_slice_zlev(config = 'amm7',
     if 'WW3' in ncdim_d['Dataset 1']:
          
         grid_dict['WW3'] = {}
-        tmpfname_out_WW3_amm15_bilin = '/data/cr1/hadjt/data/reffiles/SSF/regrid_WW3_amm15_nn_mask.nc'
-        tmpfname_out_WW3_amm15_bilin = '/data/users/jonathan.tinker/reffiles/SSF/regrid_WW3_amm15_nn_mask.nc'
+        # The weights index the WW3 sea points, which differ between the AMM15 and CO9P2 WW3 grids
+        WW3_weights_by_config = {
+            'AMM15': '/data/users/jonathan.tinker/reffiles/SSF/regrid_WW3_amm15_nn_mask.nc',
+            'CO9P2': '/data/users/jonathan.tinker/reffiles/SSF/regrid_WW3_CO9p2_nn_mask.nc',
+        }
+        tmpfname_out_WW3_amm15_bilin = WW3_weights_by_config.get(
+            str(configd[1]).upper(), WW3_weights_by_config['AMM15'])
+        if WW3_weights is not None: tmpfname_out_WW3_amm15_bilin = WW3_weights
         rootgrp = Dataset(tmpfname_out_WW3_amm15_bilin, 'r', format='NETCDF4')
         grid_dict['WW3']['NWS_WW3_nn_ind'] = rootgrp.variables['NWS_WW3_nn_ind'][:,:]
+        # The weights index WW3 sea points, so they only work for files with the same sea points.
+        for tmp_datstr in xarr_dict:
+            for tmp_ds in xarr_dict[tmp_datstr].get('WW3', []):
+                n_seapoint = tmp_ds.sizes.get('seapoint')
+                n_weights = int(np.max(grid_dict['WW3']['NWS_WW3_nn_ind'])) + 1
+                if n_seapoint is not None and n_seapoint != n_weights:
+                    raise ValueError('%s: the WW3 weights in %s index %i sea points, but the WW3 files have %i. '
+                                     'Supply matching weights with --WW3_weights.'
+                                     % (tmp_datstr, tmpfname_out_WW3_amm15_bilin, n_weights, n_seapoint))
         grid_dict['WW3']['AMM15_mask'] = rootgrp.variables['AMM15_mask'][:,:].astype('bool')
         rootgrp.close()  
         init_timer.append((datetime.now(),'WW3 added to grid_dict'))
@@ -5329,6 +5349,15 @@ def main():
         # setting up filename dictionary
         fname_dict, load_second_files = process_argparse_fname_dict(args,gr_1st)
 
+        # If no --gr_1st was given and every file was detected as one other grid (e.g. WW3 only),
+        # use that grid as the first dataset's grid, rather than leaving an empty T grid.
+        if args.gr_1st is None and len(fname_dict['Dataset 1'][gr_1st]) == 0:
+            other_grids = [gr for gr in fname_dict['Dataset 1'] if gr != gr_1st]
+            if len(other_grids) == 1:
+                del fname_dict['Dataset 1'][gr_1st]
+                gr_1st = other_grids[0]
+                print('No %s files found; using %s as the first dataset grid.'%('T',gr_1st))
+
         dataset_lst = [ ss for ss in fname_dict.keys() ] 
         nDataset = len(dataset_lst)
 
@@ -5465,7 +5494,7 @@ def main():
             do_ensemble = argparse_bool_dict['do_ensemble'],do_mask = argparse_bool_dict['do_mask'],
             use_xarray_gdept = argparse_bool_dict['use_xarray_gdept'],
             force_dim_d = force_dim_d_in,xarr_rename_master_dict=xarr_rename_master_dict,EOS_d = EOS_d,gr_1st = gr_1st,
-            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'], xarr_load_meth=args.xarr_load_meth,
+            do_match_time = argparse_bool_dict['do_match_time'],do_addtimedim = argparse_bool_dict['do_addtimedim'], do_all_WW3=argparse_bool_dict['do_all_WW3'], WW3_weights=args.WW3_weights, xarr_load_meth=args.xarr_load_meth,
             input_mode=args.input_mode, lead_index=args.lead_index, filename_lead=args.filename_lead)
 
 

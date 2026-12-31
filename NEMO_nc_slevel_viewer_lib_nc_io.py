@@ -1,5 +1,5 @@
 
-import pdb,sys,os,cftime,socket
+import pdb,sys,os,re,cftime,socket
 
 from datetime import datetime, timedelta
 
@@ -165,6 +165,10 @@ def detect_config_from_netcdf(data_file):
     }
     with Dataset(data_file) as dataset:
         x_dim, y_dim, z_dim, _ = load_nc_dims(dataset)
+        if 'seapoint' in dataset.dimensions and (not x_dim or not y_dim):
+            # Unstructured WW3 files carry no x/y; they are mapped onto the AMM15/CO9P2 grid.
+            print('WW3 file (seapoint dimension): assuming CO9P2. Supply AMM15 explicitly to override.')
+            return 'CO9P2'
         if not x_dim or not y_dim:
             raise ValueError(
                 'Cannot detect configuration from %s: no recognised x/y '
@@ -420,8 +424,58 @@ def _ww3_lead_time_slice(lead_time_label):
     return slice(start, stop)
 
 
+# e.g. 20260829_amm15w.out_grd.00.012_060.nc: run date, run hour, then one lead or a lead range
+_WW3_NAME = re.compile(r'(?P<run>\d{8})_.*\.(?P<hh>\d{2})\.(?P<lo>[+-]?\d+)(?:_(?P<hi>[+-]?\d+))?\.nc$')
+
+
+def _ww3_files_for_lead(file_names, lead_hours):
+    """Return (path, run_datetime) for files whose filename lead range holds the lead.
+
+    Returns None if any filename does not follow the WW3 run/lead convention.
+    """
+    selected = []
+    for path in file_names:
+        match = _WW3_NAME.search(os.path.basename(path))
+        if match is None:
+            return None
+        lo = int(match['lo'])
+        hi = int(match['hi']) if match['hi'] is not None else lo
+        if lo <= lead_hours <= hi:
+            run = datetime.strptime(match['run'], '%Y%m%d') + timedelta(hours=int(match['hh']))
+            selected.append((path, run))
+    return selected
+
+
 def _open_ww3_mfdataset(file_names, lead_time_label=None):
-    """Open WW3 files after removing overlapping midnight records."""
+    """Open WW3 files after removing overlapping midnight records.
+
+    WW3 files hold hourly records from midnight to midnight, so consecutive files
+    share a midnight. A lead label is the middle hour of a forecast day relative
+    to the run date (lead 12 = 12:00 on the run day), and its 24 records run from
+    01:00 to the following midnight, like the hourly NEMO files. When the filenames
+    follow the WW3 convention the records are chosen from the file times; otherwise
+    the older positional table is used.
+    """
+    if lead_time_label is not None:
+        try:
+            lead_hours = int(str(lead_time_label))
+        except ValueError:
+            lead_hours = None
+        selected = None if lead_hours is None else _ww3_files_for_lead(file_names, lead_hours)
+        if selected is not None:
+            if not selected:
+                raise ValueError('No WW3 files cover lead %s h.' % lead_time_label)
+            # open_mfdataset reports absolute sources, so match on absolute paths
+            runs = {os.path.abspath(path): run for path, run in selected}
+
+            def select_day(ds):
+                run = runs[os.path.abspath(ds.encoding['source'])]
+                start = np.datetime64(run + timedelta(hours=lead_hours - 11))
+                end = np.datetime64(run + timedelta(hours=lead_hours + 12))
+                return ds.sel(time=slice(start, end))
+
+            return xarray.open_mfdataset(
+                list(runs), combine='by_coords', parallel=True, preprocess=select_day)
     time_slice = (
         slice(1, 25)
         if lead_time_label is None
@@ -773,11 +827,6 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
             time_d[tmp_datstr][tmpgrid] = {}
             # Increments don't have multiple lead times like other grids.
             if tmpgrid not in  ['I','In','Ic']:
-                if (input_options is not None and input_options['mode'] != 'series'
-                        and tmpgrid not in input_options['file_groups'].get(tmp_datstr, {})):
-                    # Special grids (notably WW3) found by a wildcard are loaded with
-                    # their existing handling, not with native-NEMO forecast groups.
-                    continue
                 prepared = None if input_options is None else input_options.get(
                     'opened_datasets', {}).get((tmp_datstr, tmpgrid))
                 if prepared is not None:
@@ -798,6 +847,12 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
                         xarr_dict[tmp_datstr][tmpgrid].append(
                             _open_mfdataset_with_method(
                                 files, xarr_load_meth, preprocess=select_records, check_series=True))
+                elif (tmpgrid == 'WW3' and input_options is not None
+                      and input_options['mode'] in ('first-lead', 'filename-leads')):
+                    # One WW3 dataset per lead selected for the native grids.
+                    for lead_label in input_options['labels']:
+                        xarr_dict[tmp_datstr][tmpgrid].append(
+                            _open_ww3_mfdataset(fname_dict[tmp_datstr][tmpgrid], lead_time_label=lead_label))
                 elif (nldi == 0) : # If only loading one lead time:
                     if tmpgrid == 'WW3':
                         xarr_dict[tmp_datstr][tmpgrid].append(

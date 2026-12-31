@@ -375,7 +375,7 @@ performance and regression risks.
 
 ## 8. CO9p2 WW3 grid index file and generation function
 
-- [ ] Write an improved function to produce WW3 grid index files.
+- [x] Write an improved function (`create_WW3_nn_weights`, ~6 s vs ~25 min) to produce WW3 grid index files.
 
 Inspect the existing generation method, required source data, index-file format
 and viewer loading/lookup code first. Keep the function straightforward and
@@ -386,7 +386,7 @@ the source grid, including boundaries and invalid/masked locations as
 applicable. Add focused checks for the mapping rather than only checking that
 an output file exists.
 
-- [ ] Use the improved function to generate a new index file for the
+- [x] Use the improved function to generate a new index file for the
   **CO9p2 WW3 grid (`amm153`)**.
 
 Confirm the appropriate grid inputs and output location before generation.
@@ -540,3 +540,10 @@ reimplementing them.
 
 AI/ML emulation and streamfunction redesign were exploratory discussions, not
 approved implementation tasks.
+
+## 9. Open items from the WW3 lead / CO9p2 weights work
+
+- [ ] `tests/test_plotting_ui.py::test_overlap_chooser_selection_cancellation_and_headless_error` fails.
+- [ ] Test a mixed NEMO + WW3 run and WW3/NEMO lead-label agreement.
+- [ ] Check the Fcst Diag rewrite against a known `--ld_lst` run.
+- [ ] Update `create_weightings_bilin_nn_WW3_amm15_func` / `main()` in SSF to use `create_WW3_nn_weights`.

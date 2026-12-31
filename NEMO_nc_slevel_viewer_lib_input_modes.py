@@ -208,6 +208,59 @@ def _mersea_record_lead_labels(native_files, inspected):
     return ['%g' % hour for hour in reference_hours] if reference_hours is not None else None
 
 
+def _ww3_filename_leads(files):
+    """Forecast-day leads (hours) offered by WW3 filenames, or None if names don't follow the convention.
+
+    A name such as 20260829_amm15w.out_grd.00.012_060.nc covers leads 12, 36 and 60 (one day
+    each, 24 h apart); 20260829_amm15w.out_grd.00.-36.nc covers the single lead -36.
+    """
+    from NEMO_nc_slevel_viewer_lib_nc_io import _WW3_NAME
+
+    leads = set()
+    for path in files:
+        match = _WW3_NAME.search(os.path.basename(path))
+        if match is None:
+            return None
+        lo = int(match['lo'])
+        hi = int(match['hi']) if match['hi'] is not None else lo
+        leads.update(range(lo, hi + 1, 24))
+    return sorted(leads)
+
+
+def _ww3_lead_options(ww3_files, mode, filename_lead, choose_mode):
+    """Resolve first-lead / filename-leads for datasets that hold only WW3 files.
+
+    Returns None when the existing WW3 loading should be used unchanged (not WW3 filenames,
+    or only one lead). WW3 files are opened per lead later, with times chosen from the files.
+    """
+    leads = _ww3_filename_leads([path for files in ww3_files for path in files])
+    if leads is None or (mode is None and len(leads) == 1):
+        return None
+    if mode is None:
+        message = ('WW3 files for several forecast leads (%s h) are mixed together. '
+                   'Choose --input_mode first-lead or filename-leads.' % ', '.join(map(str, leads)))
+        print(message, flush=True)
+        if choose_mode is None:
+            raise ValueError(message + ' An explicit mode is required without an interactive chooser.')
+        selection = choose_mode(message, choices=['first-lead', 'filename-leads'], filename_leads=leads)
+        if selection is None:
+            raise ValueError('Input loading cancelled; no records were selected.')
+        mode, filename_lead = selection if isinstance(selection, tuple) else (selection, None)
+    if mode == 'first-lead':
+        leads = leads[:1]
+    elif mode == 'filename-leads':
+        if filename_lead is not None:
+            if filename_lead not in leads:
+                raise ValueError('WW3 filename lead %s h is not available; choose from %s.'
+                                 % (filename_lead, ', '.join(map(str, leads))))
+            leads = [filename_lead]
+    else:
+        raise ValueError('WW3-only input supports series, first-lead and filename-leads, not %s.' % mode)
+    print('Input mode: %s; WW3 leads: %s' % (mode, ', '.join(map(str, leads))), flush=True)
+    return {'mode': mode, 'labels': [str(lead) for lead in leads], 'file_groups': {},
+            'filename_lead': filename_lead}
+
+
 def prepare_input_mode(fname_dict, mode=None, time_variable='time_counter', choose_mode=None,
                        xarr_load_meth='nested', filename_lead=None):
     """Resolve a loading mode before opening model data.
@@ -235,6 +288,12 @@ def prepare_input_mode(fname_dict, mode=None, time_variable='time_counter', choo
                     for dataset, grids in fname_dict.items()
                     for grid, files in grids.items()
                     if files and grid not in _SPECIAL_GRIDS]
+    if not native_files and mode != 'series':
+        ww3_files = [files for grids in fname_dict.values() for grid, files in grids.items()
+                     if files and grid == 'WW3']
+        ww3_options = _ww3_lead_options(ww3_files, mode, filename_lead, choose_mode) if ww3_files else None
+        if ww3_options is not None:
+            return ww3_options
     if mode == 'series':
         print('Input mode: series (checking the combined time axis, without a separate header scan)')
         return {'mode': mode, 'labels': [], 'file_groups': {}}
