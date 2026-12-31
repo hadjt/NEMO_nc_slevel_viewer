@@ -1481,7 +1481,74 @@ def choose_input_mode(message, choices=None, first_lead=None, filename_leads=Non
 
 
 def pop_up_opt_window(opt_but_names,opt_but_sw = None):
+    """
+    Pop-up window of matplotlib Buttons. Returns the name of the clicked button,
+    or '' if the window is closed without a click.
+
+    Same inputs and return value as pop_up_opt_window_lines; see its docstring for
+    the opt_but_names and opt_but_sw format.
+    """
+    from matplotlib.widgets import Button
+
+    nbuts = len(opt_but_names)
+    btn_width = 0.3
+    btn_gap_x = 0.025
+
+    # figure height and number of button rows, as in pop_up_opt_window_lines
+    if nbuts < 12:
+        fig_height, nrow = 2.5, 4
+    elif nbuts in [13, 14, 15]:
+        fig_height, nrow = 3.5, 5
+    else:
+        fig_height, nrow = 5., int(np.ceil(nbuts/3))
+    btn_height = 1./(nrow + 1)
+    btn_gap_y = (1 - nrow*btn_height)/(nrow + 1)
+
+    fig = plt.figure(figsize=(6, fig_height))
+    selected = []
+    buttons = [] # keep references, or the buttons stop responding
+
+    def select(name):
+        selected.append(name)
+        plt.close(fig)
+
+    for opt_i, name in enumerate(opt_but_names):
+        col, row = divmod(opt_i, nrow)
+        x0 = col*(btn_width + btn_gap_x) + btn_gap_x
+        y0 = 1 - btn_gap_y - row*(btn_height + btn_gap_y) - btn_height
+        label = name
+        colour = None
+
+        # a switch changes the button label (and optionally colour) from its value
+        if (opt_but_sw is not None) and (name in opt_but_sw):
+            sw = opt_but_sw[name]
+            if isinstance(sw['v'], bool):
+                key = 'T' if sw['v'] else 'F'
+                label = sw[key]
+                colour = sw.get(key + '_col')
+            elif isinstance(sw['v'], (int, float)):
+                label = sw[int(sw['v'])]
+
+        button = Button(fig.add_axes([x0, y0, btn_width, btn_height]), label)
+        if colour is not None:
+            button.label.set_color(colour)
+        button.on_clicked(lambda event, name=name: select(name))
+        buttons.append(button)
+
+    # blocks until a button is pressed or the window is closed
+    plt.show(block=True)
+    if plt.fignum_exists(fig.number):
+        plt.close(fig)
+
+    obbut_sel = selected[0] if selected else ''
+    print('obbut_sel:', obbut_sel)
+    return obbut_sel
+
+
+def pop_up_opt_window_lines(opt_but_names,opt_but_sw = None):
     '''
+    Original version: draws boxes and text, and finds the clicked box with plt.ginput.
+    pop_up_opt_window is the Button based replacement, with the same inputs and return value.
     ##example inputs
     
 
@@ -2290,4 +2357,4 @@ def load_nemo_slice_zlev_helptext():
 
 
 
-__all__ = ['calculate_map_limits', 'scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'shared_percentile_clim', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']
+__all__ = ['calculate_map_limits', 'scale_color_map', 'get_clim_pcolor', 'set_clim_pcolor', 'shared_percentile_clim', 'set_perc_clim_pcolor', 'set_perc_clim_pcolor_in_region', 'get_colorbar_values', 'get_pnts_pcolor_in_region', 'current_barb', 'pop_up_opt_window', 'pop_up_opt_window_lines', 'pop_up_info_window', 'get_help_text', 'load_nemo_slice_zlev_helptext']
