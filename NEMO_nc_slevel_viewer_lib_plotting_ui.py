@@ -1510,7 +1510,9 @@ def pop_up_opt_window(opt_but_names,opt_but_sw = None):
 
     def select(name):
         selected.append(name)
-        plt.close(fig)
+        fig.canvas.stop_event_loop()
+
+    fig.canvas.mpl_connect('close_event', lambda event: fig.canvas.stop_event_loop())
 
     for opt_i, name in enumerate(opt_but_names):
         col, row = divmod(opt_i, nrow)
@@ -1535,8 +1537,11 @@ def pop_up_opt_window(opt_but_names,opt_but_sw = None):
         button.on_clicked(lambda event, name=name: select(name))
         buttons.append(button)
 
-    # blocks until a button is pressed or the window is closed
-    plt.show(block=True)
+    # Block only this pop-up's event loop; plt.show(block=True) also waits for
+    # the main viewer figure to close.
+    fig.show()
+    fig.canvas.draw_idle()
+    fig.canvas.start_event_loop()
     if plt.fignum_exists(fig.number):
         plt.close(fig)
 

@@ -291,9 +291,9 @@ def load_nc_var_name_list(tmp_data,x_dim, y_dim, z_dim,t_dim,tide_harm_d=None):
     return var_4d_mat, var_3d_mat, var_mat, nvar4d, nvar3d, nvar, var_dim
 
 
-def load_nc_var_name_list_WW3(tmp_data,sp_dim,t_dim):
+def load_nc_var_name_list_WW3(tmp_data, sp_dim, t_dim, y_dim=None, x_dim=None):
     """
-    List the variables in a WAVEWATCH III dataset, which has dimensions (time, spatial point).
+    List variables in WAVEWATCH III datasets using either sea-point or y/x grids.
 
     Parameters
     ----------
@@ -322,7 +322,15 @@ def load_nc_var_name_list_WW3(tmp_data,sp_dim,t_dim):
     #nvar4d = var_4d_mat.size
     #pdb.set_trace()
     #var_3d_mat = np.array([ss for ss in tmp_data.variables.keys() if len(tmp_data.variables[ss].dims) == 3])
-    var_mat = np.array([ss for ss in tmp_data.variables.keys() if tmp_data.variables[ss].dims == (t_dim,sp_dim )])
+    # Operational files use (time, y, x); classic WW3 files use (time, seapoint).
+    expected_layouts = [(t_dim, sp_dim)]
+    if y_dim is not None and x_dim is not None:
+        expected_layouts.extend(((t_dim, y_dim, x_dim),
+                                 (t_dim, x_dim, y_dim)))
+    var_mat = np.array([
+        name for name in tmp_data.variables
+        if tmp_data.variables[name].dims in expected_layouts
+    ])
     #pdb.set_trace()
     #nvar3d = var_mat.size
 
@@ -334,6 +342,48 @@ def load_nc_var_name_list_WW3(tmp_data,sp_dim,t_dim):
     for vi,var_dat in enumerate(var_mat): var_dim[var_dat] = 3
 
     return  var_mat,  nvar, var_dim
+
+
+def load_WW3_weights(weights_by_config, config, xarr_dict, weights_file=None):
+    """Choose weights by config, then by the input sea-point count.
+
+    Explicit weights are never replaced. Older reference files have no
+    n_seapoint attribute; their highest index plus one supplies the count.
+    Regular y/x WW3 inputs have no sea-point count to validate.
+    """
+    counts = {
+        ds.sizes['seapoint']
+        for grids in xarr_dict.values()
+        for ds in grids.get('WW3', [])
+        if 'seapoint' in ds.sizes
+    }
+    if len(counts) > 1:
+        raise ValueError('WW3 inputs have different sea-point counts (%s); '
+                         'one shared weights file cannot serve them.'
+                         % ', '.join(map(str, sorted(counts))))
+    input_count = next(iter(counts)) if counts else None
+    preferred = weights_by_config.get(str(config).upper(), weights_by_config['AMM15'])
+    candidates = ([weights_file] if weights_file is not None else
+                  list(dict.fromkeys([preferred, *weights_by_config.values()])))
+    mismatches = []
+    for path in candidates:
+        with Dataset(path, 'r') as rootgrp:
+            indices = rootgrp.variables['NWS_WW3_nn_ind'][:, :]
+            index_count = int(np.max(indices)) + 1
+            weight_count = int(getattr(rootgrp, 'n_seapoint', index_count))
+            if weight_count <= 0 or index_count > weight_count or np.min(indices) < 0:
+                raise ValueError('Invalid WW3 sea-point indices/count in %s.' % path)
+            if input_count is not None and weight_count != input_count:
+                mismatches.append('%s (%i sea points)' % (path, weight_count))
+                continue
+            mask = rootgrp.variables['AMM15_mask'][:, :].astype(bool)
+        if weights_file is None and path != preferred:
+            print('WW3 weights for config %s do not match %i sea points; '
+                  'using %s instead.' % (config, input_count, path), flush=True)
+        return {'NWS_WW3_nn_ind': indices, 'AMM15_mask': mask}
+    raise ValueError('WW3 files have %i sea points, but the weights do not match: %s. '
+                     'Supply matching weights with --WW3_weights.'
+                     % (input_count, '; '.join(mismatches)))
 
 
 def load_nn_amm15_amm7_wgt(tmpfname_out_amm15_amm7):
@@ -424,8 +474,11 @@ def _ww3_lead_time_slice(lead_time_label):
     return slice(start, stop)
 
 
-# e.g. 20260829_amm15w.out_grd.00.012_060.nc: run date, run hour, then one lead or a lead range
-_WW3_NAME = re.compile(r'(?P<run>\d{8})_.*\.(?P<hh>\d{2})\.(?P<lo>[+-]?\d+)(?:_(?P<hi>[+-]?\d+))?\.nc$')
+# Supports 20260829_amm15w.out_grd.00.012_060.nc and the operational
+# prodm_op_am-hr.gridWW3_2d_20260829_00.012.nc naming convention.
+_WW3_NAME = re.compile(
+    r'(?P<run>\d{8})(?:_.*)?[._](?P<hh>\d{2})\.(?P<lo>[+-]?\d+)(?:_(?P<hi>[+-]?\d+))?\.nc$'
+)
 
 
 def _ww3_files_for_lead(file_names, lead_hours):
@@ -446,6 +499,20 @@ def _ww3_files_for_lead(file_names, lead_hours):
     return selected
 
 
+def _ww3_time_dimension(ds):
+    """Return the time dimension used by native or operational WW3 files."""
+    for name in ('time', 'time_counter'):
+        if name in ds.dims:
+            return name
+    candidates = [name for name in ds.dims if 'time' in name.lower()]
+    if len(candidates) == 1:
+        return candidates[0]
+    raise ValueError(
+        "Cannot identify the WW3 time dimension; expected 'time' or "
+        "'time_counter', found %s." % ', '.join(map(str, ds.dims))
+    )
+
+
 def _open_ww3_mfdataset(file_names, lead_time_label=None):
     """Open WW3 files after removing overlapping midnight records.
 
@@ -456,6 +523,19 @@ def _open_ww3_mfdataset(file_names, lead_time_label=None):
     follow the WW3 convention the records are chosen from the file times; otherwise
     the older positional table is used.
     """
+    if lead_time_label is None:
+        filename_leads = set()
+        for path in file_names:
+            match = _WW3_NAME.search(os.path.basename(path))
+            if match is None:
+                filename_leads = set()
+                break
+            lo = int(match['lo'])
+            hi = int(match['hi']) if match['hi'] is not None else lo
+            filename_leads.update(range(lo, hi + 1, 24))
+        if len(filename_leads) == 1:
+            lead_time_label = str(next(iter(filename_leads)))
+
     if lead_time_label is not None:
         try:
             lead_hours = int(str(lead_time_label))
@@ -464,7 +544,20 @@ def _open_ww3_mfdataset(file_names, lead_time_label=None):
         selected = None if lead_hours is None else _ww3_files_for_lead(file_names, lead_hours)
         if selected is not None:
             if not selected:
-                raise ValueError('No WW3 files cover lead %s h.' % lead_time_label)
+                available_leads = set()
+                for path in file_names:
+                    match = _WW3_NAME.search(os.path.basename(path))
+                    if match is not None:
+                        lo = int(match['lo'])
+                        hi = int(match['hi']) if match['hi'] is not None else lo
+                        available_leads.update(range(lo, hi + 1, 24))
+                if len(available_leads) != 1:
+                    raise ValueError('No WW3 files cover lead %s h.' % lead_time_label)
+                available_lead = next(iter(available_leads))
+                print('WW3 has only lead %s h; reusing it for requested lead %s h.'
+                      % (available_lead, lead_time_label), flush=True)
+                lead_hours = available_lead
+                selected = _ww3_files_for_lead(file_names, lead_hours)
             # open_mfdataset reports absolute sources, so match on absolute paths
             runs = {os.path.abspath(path): run for path, run in selected}
 
@@ -472,7 +565,7 @@ def _open_ww3_mfdataset(file_names, lead_time_label=None):
                 run = runs[os.path.abspath(ds.encoding['source'])]
                 start = np.datetime64(run + timedelta(hours=lead_hours - 11))
                 end = np.datetime64(run + timedelta(hours=lead_hours + 12))
-                return ds.sel(time=slice(start, end))
+                return ds.sel(**{_ww3_time_dimension(ds): slice(start, end)})
 
             return xarray.open_mfdataset(
                 list(runs), combine='by_coords', parallel=True, preprocess=select_day)
@@ -485,7 +578,7 @@ def _open_ww3_mfdataset(file_names, lead_time_label=None):
         file_names,
         combine='by_coords',
         parallel=True,
-        preprocess=lambda ds: ds[{'time': time_slice}],
+        preprocess=lambda ds: ds[{'%s' % _ww3_time_dimension(ds): time_slice}],
     )
 
 
@@ -590,7 +683,7 @@ def _catalogue_grid(xarr_data, dataset_name, grid, force_dim_d=None,
     var_dimensions = var_names[6]
     if grid == 'WW3':
         wave_vars, _, var_dimensions = load_nc_var_name_list_WW3(
-            xarr_data, 'seapoint', t_dim,
+            xarr_data, 'seapoint', t_dim, y_dim=y_dim, x_dim=x_dim,
         )
         candidate_vars = wave_vars
         standard_vars = ['hs', 'tp', 't0m1', 'dp', 'spr', 'uwnd', 'vwnd', 'ucur', 'vcur']
@@ -838,8 +931,9 @@ def connect_to_files_with_xarray(Dataset_lst,fname_dict,xarr_dict,nldi,ldi_ind_m
 
                     for lead_index, files in enumerate(input_options['file_groups'][tmp_datstr][tmpgrid]):
                         label = input_options['labels'][lead_index] if input_options['labels'] else input_options['mode']
-                        print('Opening %s/%s, %s: %i files...'
-                              % (tmp_datstr, tmpgrid, label, len(files)), flush=True)
+                        print('%s Opening %s/%s, lead %s h: %i files...'
+                              % (datetime.now(), tmp_datstr, tmpgrid, label, len(files)),
+                              flush=True)
                         select_records = partial(
                             select_input_records, mode=input_options['mode'],
                             lead_index=lead_index, time_variable=ld_nctvar,

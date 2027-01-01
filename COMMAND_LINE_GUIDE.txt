@@ -560,8 +560,13 @@ positional input and for each additional grid. Then map the dimensions with
         netCDF file mapping WW3 sea points onto the NEMO grid (NWS_WW3_nn_ind,
         AMM15_mask). Default: the AMM15 reference file for config AMM15, the
         CO9P2 file (regrid_WW3_CO9p2_nn_mask.nc) for CO9P2; both are in
-        reffiles/SSF. The number of sea points must match the WW3 files, or
-        the viewer stops with an error. New files are made with
+        reffiles/SSF. If the config default has the wrong sea-point count,
+        the viewer tries the other reference file and reports the switch.
+        Explicit --WW3_weights files are never swapped. If neither reference
+        matches, or inputs have differing counts, the viewer stops with an error.
+        Counts use n_seapoint metadata, or maximum index + 1 for older files.
+        Already-regridded y/x files have no sea-point count to compare.
+        New files are made with
         create_WW3_nn_weights in lib_grid_coordinates.
 
     --do_all_WW3 True|False

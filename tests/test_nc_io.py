@@ -1268,6 +1268,60 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
 
 
 class WW3LeadSelectionTests(unittest.TestCase):
+    def test_weights_swap_by_seapoint_count_but_not_for_explicit_files(self):
+        with TemporaryDirectory() as tmp:
+            paths = {}
+            for config, count in (('AMM15', 4), ('CO9P2', 7)):
+                path = str(Path(tmp) / (config + '.nc'))
+                # The new file records the full count even if some points
+                # are not used by this particular target grid.
+                attrs = {'n_seapoint': count} if config == 'CO9P2' else {}
+                indices = [[0, 2]] if attrs else [[0, count - 1]]
+                xr.Dataset(
+                    {'NWS_WW3_nn_ind': (('y', 'x'), indices),
+                     'AMM15_mask': (('y', 'x'), [[1, 0]])},
+                    attrs=attrs,
+                ).to_netcdf(path)
+                paths[config] = path
+            for config, count, expected in (
+                    ('AMM15', 7, [[0, 2]]), ('CO9P2', 4, [[0, 3]])):
+                inputs = {'Dataset 1': {'WW3': [
+                    xr.Dataset(coords={'seapoint': np.arange(count)})]}}
+                with redirect_stdout(StringIO()) as output:
+                    result = nc_io.load_WW3_weights(paths, config, inputs)
+                np.testing.assert_array_equal(result['NWS_WW3_nn_ind'], expected)
+                self.assertIn('using', output.getvalue())
+                with self.assertRaisesRegex(ValueError, 'do not match'):
+                    nc_io.load_WW3_weights(
+                        paths, config, inputs, weights_file=paths[config])
+            inputs = {'Dataset 1': {'WW3': [
+                xr.Dataset(coords={'seapoint': np.arange(9)})]}}
+            with self.assertRaisesRegex(ValueError, 'do not match'):
+                nc_io.load_WW3_weights(paths, 'AMM15', inputs)
+            inputs['Dataset 1']['WW3'].append(
+                xr.Dataset(coords={'seapoint': np.arange(4)}))
+            with self.assertRaisesRegex(ValueError, 'different sea-point counts'):
+                nc_io.load_WW3_weights(paths, 'AMM15', inputs)
+
+    def test_catalogues_operational_gridxy_wave_variables(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'prodm_op_am-hr.gridWW3_2d_20260703_00.-36.nc'
+            xr.Dataset(
+                {'hs': (('time_counter', 'y', 'x'), np.zeros((24, 2, 3))),
+                 'ucur': (('time_counter', 'y', 'x'), np.zeros((24, 2, 3)))},
+                coords={'time_counter': np.arange(24),
+                        'y': np.arange(2), 'x': np.arange(3)},
+            ).to_netcdf(path)
+            ds = xr.open_dataset(path)
+            ncvar_names, dimensions, selectable, var_dimensions = nc_io._catalogue_grid(
+                ds, 'Dataset 1', 'WW3')
+            ds.close()
+
+            self.assertIn('hs', selectable)
+            self.assertIn('ucur', selectable)
+            self.assertEqual(var_dimensions['hs'], 3)
+            self.assertIn('hs', ncvar_names)
+
     def test_lead_selects_file_by_range_and_hourly_records_after_midnight(self):
         with TemporaryDirectory() as tmp:
             run = datetime(2026, 8, 29)
@@ -1288,6 +1342,22 @@ class WW3LeadSelectionTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, 'No WW3 files cover lead'):
                 nc_io._open_ww3_mfdataset(paths, lead_time_label='300')
+
+    def test_native_ww3_time_counter_reuses_its_only_available_lead(self):
+        with TemporaryDirectory() as tmp:
+            run = datetime(2026, 7, 3)
+            times = [run + timedelta(hours=h) for h in range(-47, -23)]
+            path = Path(tmp) / 'prodm_op_am-hr.gridWW3_2d_20260703_00.-36.nc'
+            xr.Dataset(
+                {'hs': ('time_counter', np.arange(len(times), dtype=float))},
+                coords={'time_counter': times},
+            ).to_netcdf(path)
+
+            ds = nc_io._open_ww3_mfdataset([str(path)], lead_time_label='156')
+
+            expected = [np.datetime64(time) for time in times]
+            np.testing.assert_array_equal(ds.time_counter.values, expected)
+            self.assertNotIn('time', ds.dims)
 
     def test_ww3_only_leads_follow_input_mode(self):
         from NEMO_nc_slevel_viewer_lib_input_modes import prepare_input_mode

@@ -23,7 +23,7 @@ from NEMO_nc_slevel_viewer_lib_nc_io import create_config_fnames_dict,create_roo
 from NEMO_nc_slevel_viewer_lib_nc_io import create_col_lst,create_Dataset_lst,create_xarr_dict
 from NEMO_nc_slevel_viewer_lib_nc_io import create_lon_lat_dict,create_ncvar_lon_lat_time_dict
 from NEMO_nc_slevel_viewer_lib_nc_io import trim_file_dict,remove_extra_end_file_dict
-from NEMO_nc_slevel_viewer_lib_nc_io import connect_to_files_with_xarray,load_grid_dict
+from NEMO_nc_slevel_viewer_lib_nc_io import connect_to_files_with_xarray,load_grid_dict,load_WW3_weights
 from NEMO_nc_slevel_viewer_lib_nc_io import extract_time_from_xarr,resample_xarray
 from NEMO_nc_slevel_viewer_lib_nc_io import find_cutout_indices_from_netcdf
 from NEMO_nc_slevel_viewer_lib_input_modes import (
@@ -627,28 +627,13 @@ def nemo_slice_zlev(config = 'amm7',
     # if using WW3 grid, load regridding interpolation weights
     if 'WW3' in ncdim_d['Dataset 1']:
          
-        grid_dict['WW3'] = {}
         # The weights index the WW3 sea points, which differ between the AMM15 and CO9P2 WW3 grids
         WW3_weights_by_config = {
             'AMM15': '/data/users/jonathan.tinker/reffiles/SSF/regrid_WW3_amm15_nn_mask.nc',
             'CO9P2': '/data/users/jonathan.tinker/reffiles/SSF/regrid_WW3_CO9p2_nn_mask.nc',
         }
-        tmpfname_out_WW3_amm15_bilin = WW3_weights_by_config.get(
-            str(configd[1]).upper(), WW3_weights_by_config['AMM15'])
-        if WW3_weights is not None: tmpfname_out_WW3_amm15_bilin = WW3_weights
-        rootgrp = Dataset(tmpfname_out_WW3_amm15_bilin, 'r', format='NETCDF4')
-        grid_dict['WW3']['NWS_WW3_nn_ind'] = rootgrp.variables['NWS_WW3_nn_ind'][:,:]
-        # The weights index WW3 sea points, so they only work for files with the same sea points.
-        for tmp_datstr in xarr_dict:
-            for tmp_ds in xarr_dict[tmp_datstr].get('WW3', []):
-                n_seapoint = tmp_ds.sizes.get('seapoint')
-                n_weights = int(np.max(grid_dict['WW3']['NWS_WW3_nn_ind'])) + 1
-                if n_seapoint is not None and n_seapoint != n_weights:
-                    raise ValueError('%s: the WW3 weights in %s index %i sea points, but the WW3 files have %i. '
-                                     'Supply matching weights with --WW3_weights.'
-                                     % (tmp_datstr, tmpfname_out_WW3_amm15_bilin, n_weights, n_seapoint))
-        grid_dict['WW3']['AMM15_mask'] = rootgrp.variables['AMM15_mask'][:,:].astype('bool')
-        rootgrp.close()  
+        grid_dict['WW3'] = load_WW3_weights(
+            WW3_weights_by_config, configd[1], xarr_dict, weights_file=WW3_weights)
         init_timer.append((datetime.now(),'WW3 added to grid_dict'))
      
 
@@ -3778,6 +3763,14 @@ def nemo_slice_zlev(config = 'amm7',
                                         reload_hov = True
                                         reload_ts = True
 
+                                    (obs_z_sel, obs_obs_sel, obs_mod_sel,
+                                     obs_lon_sel, obs_lat_sel, obs_stat_id_sel,
+                                     obs_stat_type_sel, obs_stat_time_sel,
+                                     obs_load_sel) = obs_load_selected_point(
+                                        secdataset_proc, Dataset_lst,
+                                        Obs_var_lst_sub, Obs_dat_dict,
+                                        obs_lon, obs_lat)
+
                             elif mouse_info['button'].name == 'RIGHT':
 
                                 # Bring up a options window for Obs
@@ -4541,6 +4534,9 @@ def nemo_slice_zlev(config = 'amm7',
 
 
                                 for fcst_ldi in range(nldi):
+                                    print('%s Extracting forecast lead %s h (%i/%i)'
+                                          % (datetime.now(), ld_lab_mat[fcst_ldi],
+                                             fcst_ldi + 1, nldi), flush=True)
                                     forecast_time_d = time_dict_for_lead(time_d, fcst_ldi)
                                     forecast_axis = forecast_time_d['Dataset 1'][var_grid['Dataset 1'][var][0]]
                                     forecast_time = forecast_axis['datetime']

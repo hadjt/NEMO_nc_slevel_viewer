@@ -24,10 +24,28 @@ from NEMO_nc_slevel_viewer_lib_argument_processing import (
     process_argparse_thd,
 )
 from NEMO_nc_slevel_viewer_lib_input_modes import time_dict_for_lead, time_index_for_lead, pack_forecast_series
-from NEMO_nc_slevel_viewer_lib_plotting_ui import choose_input_mode
+from NEMO_nc_slevel_viewer_lib_plotting_ui import choose_input_mode, pop_up_opt_window
 
 
 class ForecastInputUITests(unittest.TestCase):
+    def test_option_popup_returns_selection_without_closing_other_figures(self):
+        main = plt.figure()
+        popup = plt.figure()
+        buttons = [unittest.mock.Mock(), unittest.mock.Mock()]
+        try:
+            with patch('NEMO_nc_slevel_viewer_lib_plotting_ui.plt.figure',
+                       return_value=popup), \
+                    patch('matplotlib.widgets.Button', side_effect=buttons), \
+                    patch.object(popup.canvas, 'start_event_loop') as event_loop:
+                event_loop.side_effect = (
+                    lambda: buttons[1].on_clicked.call_args.args[0](None))
+                self.assertEqual(
+                    pop_up_opt_window(['First', 'Second']), 'Second')
+            self.assertTrue(plt.fignum_exists(main.number))
+        finally:
+            plt.close(main)
+            plt.close(popup)
+
     def test_first_forecast_diagram_without_ts_profiles_or_visible_hov_panels(self):
         source = Path(__file__).resolve().parents[1] / 'NEMO_nc_slevel_viewer.py'
         tree = ast.parse(source.read_text())
@@ -53,7 +71,8 @@ class ForecastInputUITests(unittest.TestCase):
         namespace = dict(
             np=np, plt=plt, datetime=datetime, add_TSProf=False, do_Obs=False,
             func_names_lst=['Obs', 'TS Diag', 'LD time', 'Fcst Diag'],
-            nldi=2, lead_index=1, hov_time=False, button_press=True,
+            nldi=2, ld_lab_mat=['12', '36'], lead_index=1, hov_time=False,
+            button_press=True,
             var='sst', var_d={1: {'mat': ['sst']}, 'd': []}, var_dim={'sst': 3},
             var_grid={'Dataset 1': {'sst': ['T']}},
             time_d=time_dict_for_lead({'Dataset 1': {'T': {'leads': axes}}}, 1),
