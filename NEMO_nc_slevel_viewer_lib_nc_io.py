@@ -1610,7 +1610,10 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
     Longitudes are compared circularly, so coordinates on either side of 0/360
     are handled together. Representative points from the input grid are
     matched to the mesh rather than using a geographic bounding box, which can
-    include unrelated points on a curvilinear grid. Returned indices refer to
+    include unrelated points on a curvilinear grid. For 2D inputs, sample matches
+    propose contiguous crops of the input shape; all finite input coordinate
+    pairs must match a unique crop, avoiding unrelated duplicate mesh points.
+    Returned indices refer to
     the full mesh and use Python's end-exclusive slice convention.
 
     Parameters
@@ -1647,6 +1650,18 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
     if mesh_lon.ndim != 2 or mesh_lon.shape != mesh_lat.shape:
         raise ValueError('Mesh longitude and latitude must be matching 2D arrays')
 
+    if data_lon.ndim == 2:
+        # ORCA boundary files use repeated (0, 0) or (-1, -1) pairs for missing
+        # coordinates without declaring a fill value. Single real pairs stay valid.
+        for missing_value in (0, -1):
+            missing_pairs = (data_lon == missing_value) & (data_lat == missing_value)
+            missing_count = np.count_nonzero(missing_pairs)
+            if missing_count > 1:
+                print('Ignoring %i repeated (%i, %i) input coordinate pairs.'
+                      % (missing_count, missing_value, missing_value), flush=True)
+                data_lon = np.where(missing_pairs, np.nan, data_lon)
+                data_lat = np.where(missing_pairs, np.nan, data_lat)
+
     finite_data_lon = data_lon[np.isfinite(data_lon)]
     finite_data_lat = data_lat[np.isfinite(data_lat)]
     if finite_data_lon.size == 0 or finite_data_lat.size == 0:
@@ -1681,6 +1696,17 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
         sample_yy, sample_xx = np.meshgrid(sample_y, sample_x, indexing='ij')
         sample_lon = data_lon_2d_offset[sample_yy, sample_xx]
         sample_lat = data_lat[sample_yy, sample_xx]
+        valid_samples = np.isfinite(sample_lon) & np.isfinite(sample_lat)
+        sample_yy = sample_yy[valid_samples]
+        sample_xx = sample_xx[valid_samples]
+        if sample_yy.size == 0:
+            finite_y, finite_x = np.where(np.isfinite(data_lon) & np.isfinite(data_lat))
+            if finite_y.size == 0:
+                raise ValueError('Data contain no finite longitude/latitude coordinate pairs')
+            positions = np.unique(np.linspace(0, finite_y.size - 1, 9, dtype=int))
+            sample_yy, sample_xx = finite_y[positions], finite_x[positions]
+        sample_lon = data_lon_2d_offset[sample_yy, sample_xx]
+        sample_lat = data_lat[sample_yy, sample_xx]
     else:
         sample_y = np.unique([0, data_lat.size // 2, data_lat.size - 1])
         sample_x = np.unique([0, data_lon.size // 2, data_lon.size - 1])
@@ -1712,8 +1738,55 @@ def find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat):
     y_indices = candidate_y[nearest_index]
     x_indices = candidate_x[nearest_index]
 
-    cutx0, cutx1 = int(x_indices.min()), int(x_indices.max()) + 1
-    cuty0, cuty1 = int(y_indices.min()), int(y_indices.max()) + 1
+    if data_lon.ndim == 2:
+        # Duplicate coordinates (e.g. ORCA folds/halos) can send individual
+        # samples to unrelated rows. A cutout must be one contiguous rectangle.
+        ny, nx = data_lon.shape
+        origins = set(zip(y_indices - sample_yy.ravel(),
+                          x_indices - sample_xx.ravel()))
+        valid_data = np.isfinite(data_lon) & np.isfinite(data_lat)
+        matching_origins = []
+        closest_crop = None
+        for y0, x0 in sorted(origins):
+            if y0 < 0 or x0 < 0 or y0 + ny > mesh_lon.shape[0] or x0 + nx > mesh_lon.shape[1]:
+                continue
+            crop_lon = mesh_lon[y0:y0 + ny, x0:x0 + nx]
+            crop_lat = mesh_lat[y0:y0 + ny, x0:x0 + nx]
+            lon_difference = (crop_lon - data_lon + 180) % 360 - 180
+            distance = np.hypot(lon_difference * lon_scale, crop_lat - data_lat)
+            mismatching = valid_data & ~(distance <= coordinate_tolerance)
+            mismatch_count = int(np.count_nonzero(mismatching))
+            if mismatch_count == 0:
+                matching_origins.append((int(y0), int(x0)))
+            elif closest_crop is None or mismatch_count < closest_crop[0]:
+                bad_y, bad_x = np.argwhere(mismatching)[0]
+                closest_crop = (
+                    mismatch_count,
+                    'Closest candidate starts at mesh (x=%i, y=%i): '
+                    '%i/%i finite coordinate pairs mismatch (tolerance %g degrees). '
+                    'First mismatch at input (x=%i, y=%i): '
+                    'input lon/lat=(%.9g, %.9g), mesh lon/lat=(%.9g, %.9g).'
+                    % (x0, y0, mismatch_count, np.count_nonzero(valid_data),
+                       coordinate_tolerance, bad_x, bad_y,
+                       data_lon[bad_y, bad_x], data_lat[bad_y, bad_x],
+                       crop_lon[bad_y, bad_x], crop_lat[bad_y, bad_x])
+                )
+        if len(matching_origins) != 1:
+            detail = ''
+            if closest_crop is not None:
+                detail = ' ' + closest_crop[1]
+            elif not matching_origins:
+                detail = ' All proposed origins are outside the mesh: %s.' % sorted(origins)
+            raise ValueError(
+                'Coordinate matching found %i matching contiguous mesh crops '
+                'for input shape %s; cannot determine a unique cut-out.%s'
+                % (len(matching_origins), data_lon.shape, detail)
+            )
+        cuty0, cutx0 = matching_origins[0]
+        cutx1, cuty1 = cutx0 + nx, cuty0 + ny
+    else:
+        cutx0, cutx1 = int(x_indices.min()), int(x_indices.max()) + 1
+        cuty0, cuty1 = int(y_indices.min()), int(y_indices.max()) + 1
     if cutx0 == 0 and cutx1 == mesh_lon.shape[1]:
         cutx1 = None
     if cuty0 == 0 and cuty1 == mesh_lon.shape[0]:
@@ -1730,8 +1803,8 @@ def find_cutout_indices_from_netcdf(data_file, mesh_file, mesh_lon_name='glamt',
     equivalents. For coordinate variables with more than two dimensions, the
     first index of each leading dimension is used. Only coordinate variables
     are read, but the mesh coordinate arrays may be large. For 2D source
-    coordinates, representative points are matched against the mesh, and the
-    resulting crop is checked against the source grid dimensions.
+    coordinates, representative points propose contiguous mesh crops, whose
+    coordinates and dimensions are checked against the source grid.
 
     Parameters
     ----------

@@ -203,7 +203,12 @@ dimensions (see section 5).
 
         This opt-in mode checks every dataset, using its own first input file
         and configured mesh longitude/latitude coordinates (glamt/gphit by
-        default). It prints zero-based, end-exclusive full-grid indices as
+        default). For 2D inputs it checks a contiguous crop of the input shape
+        against all finite coordinate pairs, rather than taking the extent of
+        independently matched points (which may be duplicated in ORCA meshes).
+        Repeated (0, 0) or (-1, -1) pairs in 2D boundary-file coordinates are
+        reported and ignored as missing coordinates; single real pairs are retained.
+        It prints zero-based, end-exclusive full-grid indices as
         ready-to-copy --th options, then exits without plotting. A full-grid
         edge is printed as None, so an uncropped dataset may look like:
 

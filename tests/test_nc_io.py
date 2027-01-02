@@ -696,6 +696,51 @@ class ConnectToFilesWithXarrayTests(unittest.TestCase):
 
         self.assertEqual(cutout, (0, None, 0, None))
 
+    def test_find_cutout_uses_contiguous_crop_despite_duplicate_coordinate(self):
+        mesh_lon = np.tile(np.arange(10, dtype=float) + 10, (12, 1))
+        mesh_lat = np.tile(np.arange(12, dtype=float)[:, None], (1, 10))
+        data_lon = mesh_lon[2:5, 3:7].copy()
+        data_lat = mesh_lat[2:5, 3:7].copy()
+        mesh_lon[0, 3] = data_lon[0, 0]
+        mesh_lat[0, 3] = data_lat[0, 0]
+        self.assertEqual(nc_io.find_cutout_indices(
+            data_lon, data_lat, mesh_lon, mesh_lat), (3, 7, 2, 5))
+
+        # A mismatch between the representative samples must also be caught.
+        data_lat[1, 1] += 0.1
+        with self.assertRaisesRegex(
+                ValueError, r'0 matching contiguous mesh crops.*'
+                r'Closest candidate starts at mesh \(x=3, y=2\).*'
+                r'1/12 finite coordinate pairs mismatch.*'
+                r'First mismatch at input \(x=1, y=1\)'):
+            nc_io.find_cutout_indices(data_lon, data_lat, mesh_lon, mesh_lat)
+
+    def test_find_cutout_ignores_repeated_missing_pairs_in_boundary_coordinates(self):
+        mesh_lon = np.tile(np.arange(10, dtype=float) + 10, (12, 1))
+        mesh_lat = np.tile(np.arange(12, dtype=float)[:, None] + 30, (1, 10))
+        for missing_value in (0, -1):
+            with self.subTest(missing_value=missing_value):
+                data_lon = mesh_lon[2:7, 3:8].copy()
+                data_lat = mesh_lat[2:7, 3:8].copy()
+                data_lon[::2, ::2] = missing_value
+                data_lat[::2, ::2] = missing_value
+                with redirect_stdout(StringIO()) as output:
+                    self.assertEqual(nc_io.find_cutout_indices(
+                        data_lon, data_lat, mesh_lon, mesh_lat), (3, 8, 2, 7))
+                self.assertIn('Ignoring 9 repeated (%i, %i)'
+                              % (missing_value, missing_value), output.getvalue())
+                with self.assertRaisesRegex(ValueError, 'no finite coordinates'):
+                    nc_io.find_cutout_indices(
+                        np.full((3, 3), missing_value),
+                        np.full((3, 3), missing_value), mesh_lon, mesh_lat)
+
+    def test_find_cutout_preserves_single_genuine_zero_coordinate_pair(self):
+        mesh_lon, mesh_lat = np.meshgrid(
+            np.arange(-2, 3, dtype=float), np.arange(-2, 3, dtype=float))
+        self.assertEqual(nc_io.find_cutout_indices(
+            mesh_lon[1:4, 1:4], mesh_lat[1:4, 1:4], mesh_lon, mesh_lat),
+            (1, 4, 1, 4))
+
     def test_find_cutout_indices_handles_longitude_wrap(self):
         mesh_lon = np.tile(np.array([358.0, 359.0, 0.0, 1.0]), (3, 1))
         mesh_lat = np.tile(np.arange(3, dtype=float)[:, np.newaxis], (1, 4))

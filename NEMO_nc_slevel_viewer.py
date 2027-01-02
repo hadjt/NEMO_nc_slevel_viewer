@@ -5411,6 +5411,8 @@ def main():
                 mesh_file = config_fnames_dict[dataset_config]['mesh_file']
                 data_file = dataset_grids[data_grid][0]
                 print('%s (%s): %s' % (dataset_name, dataset_config, data_file))
+                print('Matching against mesh: %s (%s, %s)'
+                      % (mesh_file, mesh_lon_name, mesh_lat_name), flush=True)
                 cutx0, cutx1, cuty0, cuty1 = find_cutout_indices_from_netcdf(
                     data_file, mesh_file, mesh_lon_name, mesh_lat_name,
                     mesh_cache=mesh_cache,
